@@ -13,7 +13,7 @@ from src.serving import publish
 from src.train import build_and_save
 from tests.test_system import config_in
 
-# Elke test hier traint en schrijft naar MLflow: buiten de snelle set (pytest -m "not traag")
+# Elke test hier traint en schrijft naar MLflow: buiten de snelle set (pytest -m "not slow")
 pytestmark = [pytest.mark.slow, pytest.mark.part3]  # deel 3: MLflow-registry en export
 pytest.importorskip("mlflow")  # staat alleen in de dev-lock
 

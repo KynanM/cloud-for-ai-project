@@ -84,7 +84,9 @@ class Opvanger(logging.Handler):
         self.records.append(record)
 
 
-def test_de_api_logt_elk_verzoek_met_drift(cfg):
+@pytest.fixture
+def api_log(cfg):
+    """Send a request to the API and return the fields of every line it logs."""
     if not cfg["model"]["manifest_path"].exists():
         pytest.skip("geen getraind model in models/")
     from fastapi.testclient import TestClient
@@ -95,17 +97,52 @@ def test_de_api_logt_elk_verzoek_met_drift(cfg):
 
     df = load_data(cfg["data"]["example"], validate_with=None)
     bookings = json.loads(df[list(schema.INPUT_DATA.columns)].to_json(orient="records"))
-    handler_app = Opvanger()
-    with TestClient(app) as client:
-        # Na het opstarten, want set_up_logging vervangt de handlers
-        logging.getLogger("src.serving.api").addHandler(handler_app)
-        try:
-            client.post("/advice", json={"night": "2017-08-15", "bookings": bookings})
-        finally:
-            logging.getLogger("src.serving.api").removeHandler(handler_app)
-    requests = [r for r in handler_app.records if getattr(r, "fields", {}).get("kind") == "request"]
-    assert requests, "geen logregel voor het verzoek"
-    fields = requests[-1].fields
+    bookings[0]["deposit_type"] = "Non Refund"  # out of scope: gets no prediction
+
+    def send(path, **body):
+        handler = Opvanger()
+        with TestClient(app) as client:
+            # After the startup, because set_up_logging replaces the handlers
+            logging.getLogger("src.serving.api").addHandler(handler)
+            try:
+                response = client.post(path, json={"bookings": bookings, **body})
+            finally:
+                logging.getLogger("src.serving.api").removeHandler(handler)
+        assert response.status_code == 200, response.text
+        return (
+            bookings,
+            response.json(),
+            [r.fields for r in handler.records if hasattr(r, "fields")],
+        )
+
+    return send
+
+
+def test_every_prediction_is_logged_with_its_input(api_log):
+    bookings, _, lines = api_log("/advice", night="2017-08-15")
+    predictions = [f for f in lines if f["kind"] == "prediction"]
+    request = next(f for f in lines if f["kind"] == "request")
+
+    # One line per booking within scope, with exactly the input of that booking
+    assert [p["input"] for p in predictions] == bookings[1:]
+    for p in predictions:
+        assert 0 <= p["probability"] <= 1
+        assert p["latency_ms"] > 0 and p["run_id"] and p["commit"]
+        assert p["request_id"] == request["request_id"]
+    # The line can be written as JSON, as in the log file on Render
+    json.dumps(predictions, allow_nan=False)
+
+
+def test_probabilities_are_logged_too(api_log):
+    bookings, answer, lines = api_log("/probabilities")
+    predictions = [f for f in lines if f["kind"] == "prediction"]
+    assert [p["input"] for p in predictions] == bookings
+    assert [p["probability"] for p in predictions] == answer["probabilities"]
+
+
+def test_de_api_logt_elk_verzoek_met_drift(api_log):
+    _, _, lines = api_log("/advice", night="2017-08-15")
+    fields = next(f for f in lines if f["kind"] == "request")
     assert fields["status"] == 200
     assert {"latency_ms", "n_bookings", "unknown_share", "drift_psi"} <= set(fields)
     assert np.isfinite(fields["latency_ms"])

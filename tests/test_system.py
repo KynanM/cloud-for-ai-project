@@ -23,7 +23,7 @@ from src.schema import INPUT_DATA
 from src.serving.manifest import check
 from src.train import build_and_save
 
-# Elke test hier traint en start de opdrachtregel: buiten de snelle set (pytest -m "not traag")
+# Elke test hier traint en start de opdrachtregel: buiten de snelle set (pytest -m "not slow")
 pytestmark = pytest.mark.slow
 
 NIGHT = "2017-08-15"
