@@ -32,34 +32,34 @@ and sleep. The first request after that takes about a minute.
 
 | Stap | Opdracht | Resultaat |
 |---|---|---|
-| **trainen** | `python -m src.train` | `models/model.joblib`, `advies.json`, `manifest.json`, alleen als alle poorten gehaald zijn |
-| **publiceren** | `python -m src.serving.publiceer` | een nieuwe versie in de MLflow-registry; als de poorten gehaald zijn de alias `kampioen` erop, en de kampioen gekopieerd naar `models/actief/` |
+| **trainen** | `python -m src.train` | `models/model.joblib`, `advice.json`, `manifest.json`, alleen als alle poorten gehaald zijn |
+| **publiceren** | `python -m src.serving.publish` | een nieuwe versie in de MLflow-registry; als de poorten gehaald zijn de alias `champion` erop, en de kampioen gekopieerd naar `models/active/` |
 | **starten** | `uvicorn`, Docker of compose | een API die `models/` laadt |
 
-`models/` is het laatst getrainde model. `models/actief/` is het gepubliceerde. Beide
+`models/` is het laatst getrainde model. `models/active/` is het gepubliceerde. Beide
 worden niet gecommit. Het image gebruikt geen van beide: het traint zelf, tijdens de build.
 
 ## Publiceren en terugdraaien
 
 ```bash
-python -m src.serving.publiceer
+python -m src.serving.publish
 ```
 
 ```bash
-python -m src.serving.publiceer --lijst
+python -m src.serving.publish --items
 ```
 
 ```bash
-python -m src.serving.publiceer --versie 3
+python -m src.serving.publish --version 3
 ```
 
 De eerste registreert en publiceert, de tweede toont alle versies met hun poorten, de derde zet
 de alias terug naar versie 3 en exporteert die (rollback).
 
-**Wat de export garandeert.** Het model wordt eerst volledig naar `models/actief.tmp/` gekopieerd
+**Wat de export garandeert.** Het model wordt eerst volledig naar `models/active.tmp/` gekopieerd
 en gecontroleerd. Een download die halverwege stopt, laat de vorige versie dus staan. Daarna volgen
-twee hernoemingen (`actief` → `actief.oud`, `actief.tmp` → `actief`). Stopt het proces precies
-daartussen, dan ontbreekt `models/actief/` even en staat de vorige versie in `models/actief.oud/`.
+twee hernoemingen (`active` → `active.old`, `active.tmp` → `active`). Stopt het proces precies
+daartussen, dan ontbreekt `models/active/` even en staat de vorige versie in `models/active.old/`.
 
 ### Waar MLflow zijn gegevens bewaart
 
@@ -71,27 +71,27 @@ Drie plaatsen, die niets met elkaar delen:
 | CI | `file:./mlruns` | `MLFLOW_TRACKING_URI` in `ci.yml` |
 | compose | een MLflow-server op <http://127.0.0.1:5000>, met een eigen volume | `compose.yaml` |
 
-`src.serving.publiceer` gebruikt de lokale SQLite, tenzij je `MLFLOW_TRACKING_URI` zet. Wil je de
+`src.serving.publish` gebruikt de lokale SQLite, tenzij je `MLFLOW_TRACKING_URI` zet. Wil je de
 compose-server gebruiken, test dan eerst dat registreren, terugvinden en exporteren werken: de
 artefactopslag van de server moet ook bereikbaar zijn, niet alleen de URL.
 
 ## Docker
 
 ```bash
-docker build -t overboeking:lokaal .
+docker build -t overbooking:local .
 ```
 
 ```bash
-docker run --rm -p 8000:8000 overboeking:lokaal
+docker run --rm -p 8000:8000 overbooking:local
 ```
 
 Het image (`Dockerfile`): Python 3.13 slim, alleen de runtime-pakketten, niet als root. Het model
 wordt getraind in de bouwstap. Het image zet JSON-logs en één rekenthread. 
 Het heeft geen MLflow en geen internet nodig.
 
-`benchmarks/Dockerfile.enkel` is een bewuste vergelijking (één stap, alle pakketten, ±2,8 GB) voor
+`benchmarks/Dockerfile.single` is een bewuste vergelijking (één stap, alle pakketten, ±2,8 GB) voor
 [softwaremetric.md](softwaremetric.md); niet gebruiken om uit te rollen. Bouwen vanuit de
-projectmap: `docker build -f benchmarks/Dockerfile.enkel -t overboeking:enkel .`
+projectmap: `docker build -f benchmarks/Dockerfile.single -t overbooking:single .`
 
 ## Compose: API, MLflow, batchjob, schalen
 
@@ -106,10 +106,10 @@ op je machine (`127.0.0.1::8000` in `compose.yaml`), dus niet per se 8000. Vraag
 docker compose port api 8000
 ```
 
-De dagelijkse batch, met invoer in `invoer/` en uitvoer in `uitvoer/`:
+De dagelijkse batch, met invoer in `input_data/` en uitvoer in `output/`:
 
 ```bash
-docker compose --profile job run --rm advies-job invoer/vandaag.csv --uitvoer uitvoer/advies.csv
+docker compose --profile job run --rm advice-job input_data/today.csv --output output/advice.csv
 ```
 
 Vier API-containers achter nginx, op poort 8080:
@@ -118,9 +118,9 @@ Vier API-containers achter nginx, op poort 8080:
 docker compose --profile schaal up -d --scale api=4
 ```
 
-De API-logs komen in `logs/api.log`; controleer ze met `python -m src.serving.monitoring controleer`
-([gebruik.md](gebruik.md#monitoring)).
+De API-logs komen in `logs/api.log`; controleer ze met `python -m src.serving.monitoring check`
+([usage.md](usage.md#monitoring)).
 
 **Twee verschillende infrastructuren.** De softwaremetriek (p95 ≤ 1 000 ms) is gemeten op 1 vCPU
 en 1 GiB (`configs/benchmark.yaml`). Compose begrenst de API lokaal op 0,5 vCPU en 512 MB: de
-kleinste combinatie die de grens nog haalt (`resultaten/serving/sizing.csv`).
+kleinste combinatie die de grens nog haalt (`results/serving/sizing.csv`).

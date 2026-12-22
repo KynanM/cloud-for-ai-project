@@ -1,10 +1,10 @@
-"""Het manifest: welk model hoort bij welk advies, welke config en welke data.
+"""The manifest: which model belongs to which advice settings, which config and which data.
 
-`src.train` schrijft drie bestanden weg: het model, de adviesinstellingen (spreidingsfactor en
-capaciteit) en dit manifest. `src.predict` laadt ze alleen samen als ze bij elkaar horen. Zo
-gebruikt het advies dat het hotel krijgt precies de instellingen waarmee het model beoordeeld is.
+`src.train` saves three files: the model, the advice settings (spread factor and capacity) and this
+manifest. `src.predict` only loads them together if they belong together. The advice the hotel gets
+then uses exactly the settings the model was assessed with.
 
-Geen extra platform: een JSON-bestand naast het model, met hashes.
+No extra platform: a JSON file next to the model, with hashes.
 """
 
 import hashlib
@@ -17,43 +17,43 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..config import PROJECT, invoerkolommen
+from ..config import PROJECT, input_columns
 
-# Wat het gedrag van model en advies bepaalt. Paden, logs, de winstcurve en de
-# gevoeligheidsanalyse horen er niet bij: die veranderen niets aan wat het hotel te zien krijgt.
-BELEID = ["doel", "label", "opschoning", "features", "split", "vuistregel", "evaluatie"]
-ADVIES = ["zekerheid", "capaciteit_percentiel", "max_aandeel"]
-MODEL = ["soort", "seed", "logreg", "boosting"]
-BIBLIOTHEKEN = ["pandas", "numpy", "scikit-learn", "pandera", "scipy", "joblib"]
+# What determines the behaviour of model and advice. Paths, logs, the profit curve and the
+# sensitivity analysis are not included: they change nothing about what the hotel gets to see.
+POLICY = ["target", "label", "cleaning", "features", "split", "rule_of_thumb", "evaluation"]
+ADVICE = ["confidence", "capacity_percentile", "max_share"]
+MODEL = ["kind", "seed", "logreg", "boosting"]
+LIBRARIES = ["pandas", "numpy", "scikit-learn", "pandera", "scipy", "joblib"]
 
 
-def bestand_hash(pad: str | Path) -> str:
-    """sha256 van een bestand, in blokken gelezen."""
+def file_hash(path: str | Path) -> str:
+    """sha256 of a file, read in blocks."""
     h = hashlib.sha256()
-    with Path(pad).open("rb") as f:
-        for blok in iter(lambda: f.read(1 << 20), b""):
-            h.update(blok)
+    with Path(path).open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
     return h.hexdigest()
 
 
 def config_hash(cfg: dict) -> str:
-    """Een hash van de delen van de config die model en advies bepalen."""
-    deel = {sleutel: cfg[sleutel] for sleutel in BELEID if sleutel in cfg}
-    deel["advies"] = {sleutel: cfg["advies"][sleutel] for sleutel in ADVIES}
-    deel["model"] = {sleutel: cfg["model"][sleutel] for sleutel in MODEL if sleutel in cfg["model"]}
-    tekst = json.dumps(deel, sort_keys=True, default=str)
-    return hashlib.sha256(tekst.encode("utf-8")).hexdigest()
+    """A hash of the parts of the config that determine model and advice."""
+    part = {key: cfg[key] for key in POLICY if key in cfg}
+    part["advice"] = {key: cfg["advice"][key] for key in ADVICE}
+    part["model"] = {key: cfg["model"][key] for key in MODEL if key in cfg["model"]}
+    text = json.dumps(part, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def commit() -> str:
-    """De git-commit van de code, met `+gewijzigd` als `src/` of `configs/` niet-gecommitte
-    wijzigingen hebben. Documentatie en resultaten tellen niet mee: die veranderen niets aan
-    wat het model doet."""
+    """The git commit of the code, with `+modified` if `src/` or `configs/` have uncommitted
+    changes. Documentation and results do not count: they change nothing about the model.
+    """
     try:
         sha = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=PROJECT, capture_output=True, text=True, check=True
         ).stdout.strip()
-        vuil = subprocess.run(
+        dirty = subprocess.run(
             ["git", "status", "--porcelain", "--untracked-files=no", "--", "src", "configs"],
             cwd=PROJECT,
             capture_output=True,
@@ -61,80 +61,79 @@ def commit() -> str:
             check=True,
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
-        return "onbekend"
-    return sha + ("+gewijzigd" if vuil else "")
+        return "unknown"
+    return sha + ("+modified" if dirty else "")
 
 
-def versies() -> dict[str, str]:
-    """De versies van Python en de bibliotheken die model en advies bepalen."""
-    uit = {"python": platform.python_version()}
-    for naam in BIBLIOTHEKEN:
+def versions() -> dict[str, str]:
+    """The versions of Python and the libraries that determine model and advice."""
+    out = {"python": platform.python_version()}
+    for name in LIBRARIES:
         try:
-            uit[naam] = version(naam)
+            out[name] = version(name)
         except PackageNotFoundError:
-            uit[naam] = "niet geïnstalleerd"
-    return uit
+            out[name] = "not installed"
+    return out
 
 
-def maak_manifest(cfg: dict, ruw: pd.DataFrame, g: dict) -> dict:
-    """Alles wat nodig is om een run terug te vinden en te herhalen. Zonder de bestandshashes:
-    die voegt src.train toe zodra model en advies weggeschreven zijn."""
-    gemaakt = datetime.now(UTC)
+def make_manifest(cfg: dict, raw: pd.DataFrame, g: dict) -> dict:
+    """Everything needed to find a run again and repeat it. Without the file hashes: src.train adds
+    those once model and advice are saved.
+    """
+    created = datetime.now(UTC)
     chash = config_hash(cfg)
     return {
-        "run_id": f"{gemaakt:%Y%m%dT%H%M%S}-{chash[:8]}",
-        "gemaakt": gemaakt.isoformat(timespec="seconds"),
+        "run_id": f"{created:%Y%m%dT%H%M%S}-{chash[:8]}",
+        "created": created.isoformat(timespec="seconds"),
         "commit": commit(),
         "dataset": {
-            "pad": str(Path(cfg["data"]["pad"]).relative_to(PROJECT))
-            if Path(cfg["data"]["pad"]).is_relative_to(PROJECT)
-            else str(cfg["data"]["pad"]),
-            "sha256": bestand_hash(cfg["data"]["pad"]),
-            "rijen": len(ruw),
+            "path": str(Path(cfg["data"]["path"]).relative_to(PROJECT))
+            if Path(cfg["data"]["path"]).is_relative_to(PROJECT)
+            else str(cfg["data"]["path"]),
+            "sha256": file_hash(cfg["data"]["path"]),
+            "rows": len(raw),
         },
         "config_hash": chash,
-        "model": cfg["model"]["soort"],
-        "features": invoerkolommen(cfg),
-        "trainperiode": {
-            "training_einde": f"{g['training_einde']:%Y-%m-%d}",
-            "hertraining_einde": f"{g['hertraining_einde']:%Y-%m-%d}",
+        "model": cfg["model"]["kind"],
+        "features": input_columns(cfg),
+        "train_period": {
+            "training_end": f"{g['training_end']:%Y-%m-%d}",
+            "retraining_end": f"{g['retraining_end']:%Y-%m-%d}",
         },
-        "zekerheid": cfg["advies"]["zekerheid"],
-        "bibliotheken": versies(),
+        "confidence": cfg["advice"]["confidence"],
+        "libraries": versions(),
     }
 
 
-def controleer(cfg: dict) -> dict:
-    """Laad het manifest en stop met een duidelijke melding als iets niet bij elkaar hoort.
+def check(cfg: dict) -> dict:
+    """Load the manifest and stop with a clear message if something does not belong together.
 
-    Gecontroleerd: het model- en het adviesbestand zijn die van deze run (hash), het advies
-    verwijst naar dezelfde run, en de config bepaalt model en advies nog op dezelfde manier.
+    Checked: the model and advice files are those of this run (hash), the advice refers to the
+    same run, and the config still determines model and advice in the same way.
     """
-    pad = Path(cfg["model"]["manifest_pad"])
-    if not pad.exists():
-        raise SystemExit(f"Geen manifest in {pad}. Train opnieuw met python -m src.train.")
-    manifest = json.loads(pad.read_text(encoding="utf-8"))
-    advies = json.loads(Path(cfg["model"]["advies_pad"]).read_text(encoding="utf-8"))
+    path = Path(cfg["model"]["manifest_path"])
+    if not path.exists():
+        raise SystemExit(f"No manifest in {path}. Train again with python -m src.train.")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    advice = json.loads(Path(cfg["model"]["advice_path"]).read_text(encoding="utf-8"))
 
-    fouten = []
-    for naam, sleutel in [("model", "pad"), ("advies", "advies_pad")]:
-        if bestand_hash(cfg["model"][sleutel]) != manifest["bestanden"][naam]:
-            fouten.append(f"het {naam}bestand is niet dat van run {manifest['run_id']}")
-    if advies.get("run_id") != manifest["run_id"]:
-        fouten.append(
-            f"het advies hoort bij run {advies.get('run_id')},"
-            f" het manifest bij {manifest['run_id']}"
+    errors = []
+    for name, key in [("model", "path"), ("advice", "advice_path")]:
+        if file_hash(cfg["model"][key]) != manifest["files"][name]:
+            errors.append(f"the {name} file is not the one from run {manifest['run_id']}")
+    if advice.get("run_id") != manifest["run_id"]:
+        errors.append(
+            f"the advice belongs to run {advice.get('run_id')},"
+            f" the manifest to {manifest['run_id']}"
         )
-    if manifest["features"] != invoerkolommen(cfg):
-        fouten.append("de features in de config zijn niet die waarmee het model getraind is")
+    if manifest["features"] != input_columns(cfg):
+        errors.append("the features in the config are not those the model was trained with")
     if manifest["config_hash"] != config_hash(cfg):
-        fouten.append(
-            "de config is veranderd sinds het trainen (features, label, split, advies of model)"
-        )
-    if fouten:
+        errors.append("the config changed since training (features, label, split, advice or model)")
+    if errors:
         raise SystemExit(
-            "Model, advies en config horen niet bij elkaar:\n  "
-            + "\n  ".join(fouten)
-            + "\nTrain opnieuw met python -m src.train."
+            "Model, advice and config do not belong together:\n  "
+            + "\n  ".join(errors)
+            + "\nTrain again with python -m src.train."
         )
     return manifest

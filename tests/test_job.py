@@ -1,7 +1,7 @@
-"""De kern van een adviesjob (src.predict.voer_job_uit): gedeeld door de opdrachtregel en de API.
+"""De kern van een adviesjob (src.predict.run_job): gedeeld door de opdrachtregel en de API.
 
 Getest op vorm en invarianten: elke fase gemeten, één keer voorspellen, zelfde advies als
-`adviseer()`, een advies dat het schema haalt, en een nette fout bij ongeldige invoer.
+`advise()`, een advies dat het schema haalt, en een nette fout bij ongeldige invoer.
 """
 
 import json
@@ -13,153 +13,156 @@ import pandas as pd
 import pytest
 from sklearn.pipeline import Pipeline
 
-from src import nachten, schema
+from src import nights, schema
 from src.config import PROJECT
-from src.data import OngeldigeDataError, laad_data
+from src.data import InvalidDataError, load_data
 from src.predict import (
-    adviseer,
-    adviseer_uit_kansen,
-    laad_advies,
-    laad_model,
-    voer_job_uit,
-    voorspel,
+    advise,
+    advise_from_probabilities,
+    load_advice,
+    load_model,
+    predict_probabilities,
+    run_job,
 )
-from src.serving.meting import Meting
+from src.serving.timing import Timing
 
-NACHT = pd.Timestamp("2017-08-15")
-FASES = {"schema", "scope", "voorspellen", "aggregeren", "advies", "advies_valideren"}
+NIGHT = pd.Timestamp("2017-08-15")
+PHASES = {"schema", "scope", "predict", "aggregate", "advice", "validate_advice"}
 
 
 @pytest.fixture(scope="module")
-def onderdelen(cfg):
-    if not cfg["model"]["pad"].exists():
+def components(cfg):
+    if not cfg["model"]["path"].exists():
         pytest.skip("geen getraind model in models/: eerst python -m src.train")
-    model = laad_model(cfg["model"]["pad"])
-    instellingen = laad_advies(cfg["model"]["advies_pad"])
-    nieuw = laad_data(cfg["data"]["voorbeeld"], valideer_met=None)
-    return model, instellingen, nieuw
+    model = load_model(cfg["model"]["path"])
+    settings = load_advice(cfg["model"]["advice_path"])
+    new = load_data(cfg["data"]["example"], validate_with=None)
+    return model, settings, new
 
 
-def test_elke_fase_wordt_gemeten(onderdelen, cfg):
-    model, instellingen, nieuw = onderdelen
-    meting = Meting()
-    job = voer_job_uit(nieuw, model, instellingen, cfg, NACHT, meting)
-    tabel, kansen = job.advies, job.kansen
-    resultaat = meting.als_dict()
+def test_elke_fase_wordt_gemeten(components, cfg):
+    model, settings, new = components
+    timing = Timing()
+    job = run_job(new, model, settings, cfg, NIGHT, timing)
+    table, probabilities = job.advice, job.probabilities
+    result = timing.to_dict()
 
-    assert FASES <= set(resultaat["fases_ms"])
-    assert sum(resultaat["fases_ms"].values()) <= resultaat["totaal_ms"]
-    assert resultaat["piek_rss_mb"] > 0
-    assert resultaat["n_boekingen"] == len(nieuw) == len(kansen)
-    assert resultaat["n_boeking_nachten"] >= resultaat["n_boekingen"]
-    schema.ADVIES.validate(tabel)
+    assert PHASES <= set(result["phases_ms"])
+    assert sum(result["phases_ms"].values()) <= result["total_ms"]
+    assert result["peak_rss_mb"] > 0
+    assert result["n_bookings"] == len(new) == len(probabilities)
+    assert result["n_booking_nights"] >= result["n_bookings"]
+    schema.ADVICE.validate(table)
 
 
-def test_zelfde_advies_als_adviseer(onderdelen, cfg):
-    model, instellingen, nieuw = onderdelen
-    tabel = voer_job_uit(nieuw, model, instellingen, cfg, NACHT).advies
+def test_zelfde_advies_als_adviseer(components, cfg):
+    model, settings, new = components
+    table = run_job(new, model, settings, cfg, NIGHT).advice
 
-    pd.testing.assert_frame_equal(tabel, adviseer(model, instellingen, nieuw, cfg, NACHT))
+    pd.testing.assert_frame_equal(table, advise(model, settings, new, cfg, NIGHT))
     pd.testing.assert_frame_equal(
-        tabel, adviseer_uit_kansen(voorspel(model, nieuw, cfg), instellingen, nieuw, cfg, NACHT)
+        table,
+        advise_from_probabilities(
+            predict_probabilities(model, new, cfg), settings, new, cfg, NIGHT
+        ),
     )
 
 
-def test_een_job_voorspelt_precies_een_keer(onderdelen, cfg, monkeypatch):
+def test_een_job_voorspelt_precies_een_keer(components, cfg, monkeypatch):
     # Taak 1.5 (E1): vroeger voorspelde de opdrachtregel twee keer dezelfde kansen
-    model, instellingen, nieuw = onderdelen
-    origineel = Pipeline.predict_proba
-    aanroepen = []
+    model, settings, new = components
+    original = Pipeline.predict_proba
+    calls = []
 
-    def tel(self, X, **kwargs):
-        aanroepen.append(len(X))
-        return origineel(self, X, **kwargs)
+    def count(self, X, **kwargs):
+        calls.append(len(X))
+        return original(self, X, **kwargs)
 
-    monkeypatch.setattr(Pipeline, "predict_proba", tel)
-    voer_job_uit(nieuw, model, instellingen, cfg, NACHT)
+    monkeypatch.setattr(Pipeline, "predict_proba", count)
+    run_job(new, model, settings, cfg, NIGHT)
 
-    assert aanroepen == [len(nieuw)]
-
-
-def test_ongeldige_invoer_geeft_een_nette_fout(onderdelen, cfg):
-    model, instellingen, nieuw = onderdelen
-    kapot = nieuw.copy()
-    kapot.loc[0, "hotel"] = "Motel"
-    kapot.loc[1, "adr"] = 50_000.0
-
-    with pytest.raises(OngeldigeDataError) as fout:
-        voer_job_uit(kapot, model, instellingen, cfg, NACHT)
-
-    kolommen = {f["kolom"] for f in fout.value.fouten}
-    assert {"hotel", "adr"} <= kolommen
-    assert "voldoet niet aan het schema" in str(fout.value)
+    assert calls == [len(new)]
 
 
-@pytest.mark.traag
+def test_ongeldige_invoer_geeft_een_nette_fout(components, cfg):
+    model, settings, new = components
+    broken = new.copy()
+    broken.loc[0, "hotel"] = "Motel"
+    broken.loc[1, "adr"] = 50_000.0
+
+    with pytest.raises(InvalidDataError) as error:
+        run_job(broken, model, settings, cfg, NIGHT)
+
+    columns = {f["column"] for f in error.value.errors}
+    assert {"hotel", "adr"} <= columns
+    assert "does not match the schema" in str(error.value)
+
+
+@pytest.mark.slow
 def test_opdrachtregel_schrijft_advies_en_metingen(tmp_path, cfg):
-    if not cfg["model"]["pad"].exists():
+    if not cfg["model"]["path"].exists():
         pytest.skip("geen getraind model in models/")
-    uitvoer, metingen = tmp_path / "advies.csv", tmp_path / "metrics.json"
-    draai = subprocess.run(
+    output, timings = tmp_path / "advice.csv", tmp_path / "metrics.json"
+    run = subprocess.run(
         [
             sys.executable,
             "-m",
             "src.predict",
-            str(PROJECT / "data" / "nieuwe_boekingen.csv"),
-            "--uitvoer",
-            str(uitvoer),
+            str(PROJECT / "data" / "new_bookings.csv"),
+            "--output",
+            str(output),
             "--metrics-json",
-            str(metingen),
+            str(timings),
         ],
         cwd=PROJECT,
         capture_output=True,
         text=True,
         timeout=300,
     )
-    assert draai.returncode == 0, draai.stderr
+    assert run.returncode == 0, run.stderr
 
-    advies = pd.read_csv(uitvoer, parse_dates=["nacht"])
-    schema.ADVIES.validate(advies)
-    resultaat = json.loads(metingen.read_text(encoding="utf-8"))
-    assert {"lezen", "model_laden", "schrijven"} | FASES <= set(resultaat["fases_ms"])
-    assert resultaat["nacht"] == "2017-08-15"
-
-
-def test_de_aggregatie_loopt_via_de_route_voor_een_nacht(onderdelen, cfg, monkeypatch):
-    # E9 (benchmarks/experimenten_software.py) vervangt precies nachten._een_nacht om de oude
-    # route te meten. Neemt voer_job_uit() een andere route, dan meet E9 stil twee keer hetzelfde.
-    model, instellingen, nieuw = onderdelen
-    spion = mock.Mock(wraps=nachten._een_nacht)
-    monkeypatch.setattr(nachten, "_een_nacht", spion)
-
-    voer_job_uit(nieuw, model, instellingen, cfg, NACHT)
-
-    assert spion.call_count == 1
+    advice = pd.read_csv(output, parse_dates=["night"])
+    schema.ADVICE.validate(advice)
+    result = json.loads(timings.read_text(encoding="utf-8"))
+    assert {"read", "load_model_phase", "write"} | PHASES <= set(result["phases_ms"])
+    assert result["night"] == "2017-08-15"
 
 
-@pytest.mark.traag
+def test_de_aggregatie_loopt_via_de_route_voor_een_nacht(components, cfg, monkeypatch):
+    # E9 (benchmarks/software_experiments.py) vervangt precies nachten._one_night om de oude
+    # route te meten. Neemt run_job() een andere route, dan meet E9 stil twee keer hetzelfde.
+    model, settings, new = components
+    spy = mock.Mock(wraps=nights._one_night)
+    monkeypatch.setattr(nights, "_one_night", spy)
+
+    run_job(new, model, settings, cfg, NIGHT)
+
+    assert spy.call_count == 1
+
+
+@pytest.mark.slow
 @pytest.mark.parametrize(
-    "maak_kapot",
+    "make_broken",
     [
         pytest.param(lambda d: d.drop(columns=["market_segment"]), id="kolom ontbreekt"),
         pytest.param(lambda d: d.assign(arrival_date_month="Febtember"), id="maand bestaat niet"),
     ],
 )
-def test_opdrachtregel_geeft_een_nette_schemafout(tmp_path, cfg, maak_kapot):
+def test_opdrachtregel_geeft_een_nette_schemafout(tmp_path, cfg, make_broken):
     # Het schema komt eerst: geen KeyError of datumfout uit een latere stap, geen stacktrace
-    if not cfg["model"]["pad"].exists():
+    if not cfg["model"]["path"].exists():
         pytest.skip("geen getraind model in models/")
-    pad = tmp_path / "kapot.csv"
-    maak_kapot(pd.read_csv(PROJECT / "data" / "nieuwe_boekingen.csv")).to_csv(pad, index=False)
+    path = tmp_path / "broken.csv"
+    make_broken(pd.read_csv(PROJECT / "data" / "new_bookings.csv")).to_csv(path, index=False)
 
-    draai = subprocess.run(
-        [sys.executable, "-m", "src.predict", str(pad)],
+    run = subprocess.run(
+        [sys.executable, "-m", "src.predict", str(path)],
         cwd=PROJECT,
         capture_output=True,
         text=True,
         timeout=300,
     )
 
-    assert draai.returncode != 0
-    assert "voldoet niet aan het schema" in draai.stderr
-    assert "Traceback" not in draai.stderr
+    assert run.returncode != 0
+    assert "does not match the schema" in run.stderr
+    assert "Traceback" not in run.stderr

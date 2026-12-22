@@ -1,20 +1,20 @@
-"""Hoe de data eruit hoort te zien, vastgelegd met Pandera.
+"""What the data should look like, defined with Pandera.
 
-Twee schema's, want op het moment van voorspellen ken je het antwoord nog niet:
+Two schemas, because at prediction time the answer is not known yet:
 
-- INVOER: een boeking zoals het boekingssysteem ze exporteert, op het beslismoment
-- TRAINING: dezelfde export, plus de eindstatus waaruit het label afgeleid wordt
+- INPUT_DATA: a booking as the booking system exports it, at the decision date
+- TRAINING: the same export, plus the final status from which the label is derived
 
-Per kolom: welk type, welk bereik, welke waarden zijn toegelaten, mag ze leeg zijn?
-De ruwe export bevat bekende fouten (Non Refund, adr van 0 of minder, nul nachten). Die
-laat het schema door, want ze zitten in de echte data. Ze gaan eruit in schoon_op().
+Per column: which type, which range, which values are allowed, may it be empty?
+The raw export contains known errors (Non Refund, adr of 0 or less, zero nights). The schema lets
+those through, because they are in the real data. clean() removes them.
 """
 
 import pandera.pandas as pa
 
-from .datums import aankomstdatum
+from .dates import arrival_date
 
-MAANDEN = [
+MONTHS = [
     "January",
     "February",
     "March",
@@ -29,11 +29,11 @@ MAANDEN = [
     "December",
 ]
 
-# De toegelaten waarden per categorische kolom. Eén plek: de schema's hieronder en de API
-# (src/serving/api.py, Boeking) gebruiken allebei deze lijsten.
+# The allowed values per categorical column. One place: the schemas below and the API
+# (src/serving/api.py, Booking) both use these lists.
 HOTELS = ["City Hotel", "Resort Hotel"]
-MAALTIJDEN = ["BB", "HB", "FB", "SC", "Undefined"]
-SEGMENTEN = [
+MEALS = ["BB", "HB", "FB", "SC", "Undefined"]
+SEGMENTS = [
     "Online TA",
     "Offline TA/TO",
     "Groups",
@@ -43,110 +43,110 @@ SEGMENTEN = [
     "Aviation",
     "Undefined",
 ]
-KANALEN = ["TA/TO", "Direct", "Corporate", "GDS", "Undefined"]
-KAMERTYPES = list("ABCDEFGHLP")
-WAARBORGEN = ["No Deposit", "Refundable", "Non Refund"]
-KLANTTYPES = ["Transient", "Transient-Party", "Contract", "Group"]
+CHANNELS = ["TA/TO", "Direct", "Corporate", "GDS", "Undefined"]
+ROOM_TYPES = list("ABCDEFGHLP")
+DEPOSITS = ["No Deposit", "Refundable", "Non Refund"]
+CUSTOMER_TYPES = ["Transient", "Transient-Party", "Contract", "Group"]
 
-# Een kamerprijs per nacht, in euro. Geen hotel in Lissabon of de Algarve vraagt 10 000 euro
-# per nacht. Dit vangt een export in centen op voor de meeste rijen.
-ADR_PER_RIJ = [pa.Check.lt(10_000)]
-# In dagen. Meer dan drie jaar vooraf boeken kan het boekingssysteem niet.
-LEAD_TIME_PER_RIJ = [pa.Check.in_range(0, 3 * 365)]
+# A room price per night, in euro. No hotel in Lisbon or the Algarve asks 10,000 euro per
+# night. For most rows this catches an export in cents.
+ADR_PER_ROW = [pa.Check.lt(10_000)]
+# In days. The booking system does not take bookings more than three years ahead.
+LEAD_TIME_PER_ROW = [pa.Check.in_range(0, 3 * 365)]
 
-INVOER = pa.DataFrameSchema(
+INPUT_DATA = pa.DataFrameSchema(
     {
         "hotel": pa.Column(str, pa.Check.isin(HOTELS)),
-        "lead_time": pa.Column(int, LEAD_TIME_PER_RIJ),
+        "lead_time": pa.Column(int, LEAD_TIME_PER_ROW),
         "arrival_date_year": pa.Column(int, pa.Check.ge(2015)),
-        "arrival_date_month": pa.Column(str, pa.Check.isin(MAANDEN)),
+        "arrival_date_month": pa.Column(str, pa.Check.isin(MONTHS)),
         "arrival_date_day_of_month": pa.Column(int, pa.Check.in_range(1, 31)),
         "stays_in_weekend_nights": pa.Column(int, pa.Check.ge(0)),
         "stays_in_week_nights": pa.Column(int, pa.Check.ge(0)),
         "adults": pa.Column(int, pa.Check.ge(0)),
-        # Een paar lege waarden in de export, dus float. De pijplijn vult ze in.
+        # A few empty values in the export, hence float. The pipeline fills them in.
         "children": pa.Column(float, pa.Check.ge(0), nullable=True),
         "babies": pa.Column(int, pa.Check.ge(0)),
-        "meal": pa.Column(str, pa.Check.isin(MAALTIJDEN)),
-        # Geen feature, alleen voor de controle per groep. Een landcode, soms leeg.
+        "meal": pa.Column(str, pa.Check.isin(MEALS)),
+        # Not a feature, only for the check per group. A country code, sometimes empty.
         "country": pa.Column(str, pa.Check.str_matches(r"^[A-Z]{2,3}$"), nullable=True),
-        "market_segment": pa.Column(str, pa.Check.isin(SEGMENTEN)),
-        "distribution_channel": pa.Column(str, pa.Check.isin(KANALEN)),
+        "market_segment": pa.Column(str, pa.Check.isin(SEGMENTS)),
+        "distribution_channel": pa.Column(str, pa.Check.isin(CHANNELS)),
         "is_repeated_guest": pa.Column(int, pa.Check.isin([0, 1])),
         "previous_cancellations": pa.Column(int, pa.Check.ge(0)),
         "previous_bookings_not_canceled": pa.Column(int, pa.Check.ge(0)),
-        "reserved_room_type": pa.Column(str, pa.Check.isin(KAMERTYPES)),
-        "deposit_type": pa.Column(str, pa.Check.isin(WAARBORGEN)),
-        "customer_type": pa.Column(str, pa.Check.isin(KLANTTYPES)),
-        # Een id, geen getal. Leeg betekent: geboekt zonder agent. Float omdat er lege zijn.
+        "reserved_room_type": pa.Column(str, pa.Check.isin(ROOM_TYPES)),
+        "deposit_type": pa.Column(str, pa.Check.isin(DEPOSITS)),
+        "customer_type": pa.Column(str, pa.Check.isin(CUSTOMER_TYPES)),
+        # An id, not a number. Empty means: booked without an agent. Float because some are empty.
         "agent": pa.Column(float, pa.Check.ge(0), nullable=True),
-        "adr": pa.Column(float, ADR_PER_RIJ),
+        "adr": pa.Column(float, ADR_PER_ROW),
     },
-    # Elke kolom apart kan kloppen terwijl de datum niet bestaat: 31 februari
+    # Every column can be valid on its own while the date does not exist: 31 February
     checks=pa.Check(
-        lambda df: aankomstdatum(df, ongeldig_wordt_leeg=True).notna(),
-        error="aankomstdatum bestaat niet (bv. 31 februari)",
+        lambda df: arrival_date(df, invalid_becomes_empty=True).notna(),
+        error="arrival date does not exist (e.g. 31 February)",
     ),
     strict=False,
-    name="Hotelboekingen",
+    name="HotelBookings",
 )
 
 
-def invoer_schema(cfg: dict) -> pa.DataFrameSchema:
-    """INVOER voor deze config: `country` is alleen verplicht als het model het land gebruikt."""
-    if cfg["features"]["gebruik_land"]:
-        return INVOER
-    return INVOER.update_column("country", required=False)
+def input_schema(cfg: dict) -> pa.DataFrameSchema:
+    """INPUT_DATA for this config: `country` is only required if the model uses it."""
+    if cfg["features"]["use_country"]:
+        return INPUT_DATA
+    return INPUT_DATA.update_column("country", required=False)
 
 
-# Op de hele trainingsset kan je ook naar de verdeling kijken, niet alleen per rij.
-# Een eenheid die verschuift (centen, weken) blijft per rij vaak binnen het bereik,
-# maar de mediaan verraadt ze. Bij voorspellen niet: één boeking heeft geen verdeling.
-ADR_MEDIAAN = pa.Check(
-    lambda s: 20 <= s.median() <= 500, error="mediaan van adr ligt niet tussen 20 en 500 euro"
+# On the whole training set you can also look at the distribution, not only per row.
+# A unit that shifts (cents, weeks) often stays within the range per row, but the median gives
+# it away. Not at prediction time: one booking has no distribution.
+ADR_MEDIAN = pa.Check(
+    lambda s: 20 <= s.median() <= 500, error="median of adr is not between 20 and 500 euro"
 )
-LEAD_TIME_MEDIAAN = pa.Check(
+LEAD_TIME_MEDIAN = pa.Check(
     lambda s: 20 <= s.median() <= 365,
-    error="mediaan van lead_time ligt niet tussen 20 en 365 dagen",
+    error="median of lead_time is not between 20 and 365 days",
 )
 
-# Het label zelf: in de export annuleert 37 %. Een export die per ongeluk alleen de
-# annulaties bevat, of alleen wie uitcheckte, haalt per rij elke controle. Het aandeel niet.
-# Een model getraind op 100 % annulaties adviseert elke nacht het maximum te overboeken.
-AANDEEL_ANNULATIES = pa.Check(
+# The label itself: 37% cancels in the export. An export that by accident holds only the
+# cancellations, or only the guests who checked out, passes every check per row. The share does
+# not. A model trained on 100% cancellations advises the maximum every night.
+SHARE_CANCELLATIONS = pa.Check(
     lambda s: 0.20 <= (s != "Check-Out").mean() <= 0.50,
-    error="aandeel annulaties en no-shows ligt niet tussen 20 en 50 %",
+    error="share of cancellations and no-shows is not between 20 and 50%",
 )
 
-TRAINING = INVOER.update_columns(
+TRAINING = INPUT_DATA.update_columns(
     {
-        "adr": {"checks": [*ADR_PER_RIJ, ADR_MEDIAAN]},
-        "lead_time": {"checks": [*LEAD_TIME_PER_RIJ, LEAD_TIME_MEDIAAN]},
+        "adr": {"checks": [*ADR_PER_ROW, ADR_MEDIAN]},
+        "lead_time": {"checks": [*LEAD_TIME_PER_ROW, LEAD_TIME_MEDIAN]},
     }
 ).add_columns(
     {
         "reservation_status": pa.Column(
-            str, [pa.Check.isin(["Check-Out", "Canceled", "No-Show"]), AANDEEL_ANNULATIES]
+            str, [pa.Check.isin(["Check-Out", "Canceled", "No-Show"]), SHARE_CANCELLATIONS]
         ),
         "reservation_status_date": pa.Column(str, pa.Check.str_matches(r"^\d{4}-\d{2}-\d{2}$")),
     }
 )
 
-# Wat src.predict teruggeeft: één rij per hotel-nacht. Gecontroleerd vóór het wegschrijven of
-# terugsturen, zodat een ongeldig advies nooit het systeem verlaat.
-ADVIES = pa.DataFrameSchema(
+# What src.predict returns: one row per hotel-night. Checked before it is written or sent
+# back, so an invalid advice never leaves the system.
+ADVICE = pa.DataFrameSchema(
     {
         "hotel": pa.Column(str, pa.Check.isin(HOTELS)),
-        "nacht": pa.Column(pa.DateTime),
-        "boekingen": pa.Column(int, pa.Check.gt(0)),
-        "verwacht": pa.Column(float, pa.Check.ge(0)),
-        "variantie": pa.Column(float, pa.Check.ge(0)),
+        "night": pa.Column(pa.DateTime),
+        "bookings": pa.Column(int, pa.Check.gt(0)),
+        "expected": pa.Column(float, pa.Check.ge(0)),
+        "variance": pa.Column(float, pa.Check.ge(0)),
         "maximum": pa.Column(int, pa.Check.ge(0)),
         "k": pa.Column(int, pa.Check.ge(0)),
     },
-    checks=pa.Check(lambda df: (df["k"] <= df["maximum"]).all(), error="k groter dan het maximum"),
-    unique=["hotel", "nacht"],
+    checks=pa.Check(lambda df: (df["k"] <= df["maximum"]).all(), error="k exceeds the maximum"),
+    unique=["hotel", "night"],
     strict=False,
     coerce=False,
-    name="Advies",
+    name="Advice",
 )

@@ -1,0 +1,5 @@
+model,split,auc
+logreg,random,0.7558
+logreg,in de tijd,0.6274
+boosting,random,0.7974
+boosting,in de tijd,0.6954

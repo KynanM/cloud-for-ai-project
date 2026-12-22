@@ -8,16 +8,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.serving.monitoring import controleer, drift, main, psi, referentie, risico_na_de_nacht
+from src.serving.monitoring import check, drift, main, psi, reference, risk_after_the_night
 
-# Deel 3: drift en alarmen; één test start de API. Alleen deel 2: pytest -m "not deel3"
-pytestmark = pytest.mark.deel3
+# Deel 3: drift en alarmen; één test start de API. Alleen deel 2: pytest -m "not part3"
+pytestmark = pytest.mark.part3
 pytest.importorskip("httpx")  # staat alleen in de dev-lock
 
 
 @pytest.fixture(scope="module")
 def ref(df):
-    return referentie(df)
+    return reference(df)
 
 
 def test_psi_is_nul_bij_dezelfde_verdeling():
@@ -26,53 +26,53 @@ def test_psi_is_nul_bij_dezelfde_verdeling():
 
 
 def test_dezelfde_data_geeft_geen_drift(df, ref):
-    steekproef = df.sample(2000, random_state=1)
-    assert max(drift(steekproef, ref).values()) < 0.1
+    sample = df.sample(2000, random_state=1)
+    assert max(drift(sample, ref).values()) < 0.1
 
 
 def test_adr_per_verblijf_in_plaats_van_per_nacht_is_drift(df, ref):
     # De fout die het schema niet vangt: adr × aantal nachten blijft onder 10 000 per rij
-    steekproef = df.sample(2000, random_state=1).copy()
-    nachten = steekproef["stays_in_weekend_nights"] + steekproef["stays_in_week_nights"]
-    steekproef["adr"] = steekproef["adr"] * nachten
-    assert drift(steekproef, ref)["adr"] > 0.2
+    sample = df.sample(2000, random_state=1).copy()
+    nights = sample["stays_in_weekend_nights"] + sample["stays_in_week_nights"]
+    sample["adr"] = sample["adr"] * nights
+    assert drift(sample, ref)["adr"] > 0.2
 
 
 def test_een_verdwenen_segment_is_drift(df, ref):
-    steekproef = df[df["market_segment"] != "Online TA"].sample(1000, random_state=1)
-    assert drift(steekproef, ref)["market_segment"] > 0.2
+    sample = df[df["market_segment"] != "Online TA"].sample(1000, random_state=1)
+    assert drift(sample, ref)["market_segment"] > 0.2
 
 
 def test_risico_na_de_nacht(cfg):
-    nachten = pd.DataFrame(
+    nights = pd.DataFrame(
         {
             "hotel": ["City Hotel"] * 4,
-            "nacht": pd.date_range("2017-07-01", periods=4),
+            "night": pd.date_range("2017-07-01", periods=4),
             "k": [3, 3, 3, 3],
-            "verwacht": [5.0, 5.0, 5.0, 5.0],
-            "echt": [1, 5, 2, 6],
+            "expected": [5.0, 5.0, 5.0, 5.0],
+            "actual": [1, 5, 2, 6],
         }
     )
-    tabel = risico_na_de_nacht(nachten, cfg)
-    assert tabel.loc[0, "te_veel"] == pytest.approx(0.5)
-    assert bool(tabel.loc[0, "alert"])
+    table = risk_after_the_night(nights, cfg)
+    assert table.loc[0, "too_many"] == pytest.approx(0.5)
+    assert bool(table.loc[0, "alert"])
 
 
 def test_controleer_maakt_alerts_uit_de_logs(cfg, tmp_path):
     nu = datetime.now(UTC).isoformat()
-    basis = {"tijd": nu, "soort": "verzoek", "status": 200}
-    regels = [
-        {**basis, "latency_ms": 50, "onbekend_aandeel": 0.0, "drift_psi": {"adr": 0.01}},
-        {**basis, "latency_ms": 60, "onbekend_aandeel": 0.2, "drift_psi": {"adr": 9.0}},
+    basis = {"time": nu, "kind": "request", "status": 200}
+    lines = [
+        {**basis, "latency_ms": 50, "unknown_share": 0.0, "drift_psi": {"adr": 0.01}},
+        {**basis, "latency_ms": 60, "unknown_share": 0.2, "drift_psi": {"adr": 9.0}},
         {**basis, "status": 500, "latency_ms": 0},
     ]
-    logmap = tmp_path / "logs"
-    logmap.mkdir()
-    (logmap / "api.log").write_text("\n".join(json.dumps(r) for r in regels), encoding="utf-8")
-    alerts = controleer({**cfg, "logs": logmap}, uitmap=tmp_path / "uitvoer")
-    soorten = {a["alert"] for a in alerts}
-    assert {"5xx-fouten", "veel onbekende categorieën", "drift in adr"} <= soorten
-    assert (tmp_path / "uitvoer" / "alerts.jsonl").exists()
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    (log_dir / "api.log").write_text("\n".join(json.dumps(r) for r in lines), encoding="utf-8")
+    alerts = check({**cfg, "logs": log_dir}, out_dir=tmp_path / "output")
+    kinds = {a["alert"] for a in alerts}
+    assert {"5xx-errors", "many unknown categories", "drift in adr"} <= kinds
+    assert (tmp_path / "output" / "alerts.jsonl").exists()
 
 
 class Opvanger(logging.Handler):
@@ -85,48 +85,48 @@ class Opvanger(logging.Handler):
 
 
 def test_de_api_logt_elk_verzoek_met_drift(cfg):
-    if not cfg["model"]["manifest_pad"].exists():
+    if not cfg["model"]["manifest_path"].exists():
         pytest.skip("geen getraind model in models/")
     from fastapi.testclient import TestClient
 
     from src import schema
-    from src.data import laad_data
+    from src.data import load_data
     from src.serving.api import app
 
-    df = laad_data(cfg["data"]["voorbeeld"], valideer_met=None)
-    boekingen = json.loads(df[list(schema.INVOER.columns)].to_json(orient="records"))
-    opvanger = Opvanger()
+    df = load_data(cfg["data"]["example"], validate_with=None)
+    bookings = json.loads(df[list(schema.INPUT_DATA.columns)].to_json(orient="records"))
+    handler_app = Opvanger()
     with TestClient(app) as client:
-        # Na het opstarten, want zet_logging_op vervangt de handlers
-        logging.getLogger("src.serving.api").addHandler(opvanger)
+        # Na het opstarten, want set_up_logging vervangt de handlers
+        logging.getLogger("src.serving.api").addHandler(handler_app)
         try:
-            client.post("/advies", json={"nacht": "2017-08-15", "boekingen": boekingen})
+            client.post("/advice", json={"night": "2017-08-15", "bookings": bookings})
         finally:
-            logging.getLogger("src.serving.api").removeHandler(opvanger)
-    verzoeken = [r for r in opvanger.records if getattr(r, "velden", {}).get("soort") == "verzoek"]
-    assert verzoeken, "geen logregel voor het verzoek"
-    velden = verzoeken[-1].velden
-    assert velden["status"] == 200
-    assert {"latency_ms", "n_boekingen", "onbekend_aandeel", "drift_psi"} <= set(velden)
-    assert np.isfinite(velden["latency_ms"])
+            logging.getLogger("src.serving.api").removeHandler(handler_app)
+    requests = [r for r in handler_app.records if getattr(r, "fields", {}).get("kind") == "request"]
+    assert requests, "geen logregel voor het verzoek"
+    fields = requests[-1].fields
+    assert fields["status"] == 200
+    assert {"latency_ms", "n_bookings", "unknown_share", "drift_psi"} <= set(fields)
+    assert np.isfinite(fields["latency_ms"])
 
 
 def test_drempels_geijkt_op_de_validatie_vangen_adr_per_verblijf(df, cfg, ref):
-    from src.serving.monitoring import drift_drempels, portefeuilles
-    from src.train import grenzen
+    from src.serving.monitoring import drift_thresholds, portfolios
+    from src.train import limits
 
-    g = grenzen(cfg)
-    drempels = drift_drempels(df, ref, g["validatie_start"], g["validatie_einde"])
-    assert all(v >= 0.2 for v in drempels.values())
-    nacht, deel = next(portefeuilles(df, g["test_start"], g["test_start"]))
-    fout = deel.copy()
-    fout["adr"] = fout["adr"] * (fout["stays_in_weekend_nights"] + fout["stays_in_week_nights"])
-    assert drift(fout[fout["adr"] < 1000], ref)["adr"] > drempels["adr"]
-    assert drift(deel, ref)["adr"] <= drempels["adr"]
+    g = limits(cfg)
+    thresholds = drift_thresholds(df, ref, g["validation_start"], g["validation_end"])
+    assert all(v >= 0.2 for v in thresholds.values())
+    night, part = next(portfolios(df, g["test_start"], g["test_start"]))
+    error = part.copy()
+    error["adr"] = error["adr"] * (error["stays_in_weekend_nights"] + error["stays_in_week_nights"])
+    assert drift(error[error["adr"] < 1000], ref)["adr"] > thresholds["adr"]
+    assert drift(part, ref)["adr"] <= thresholds["adr"]
 
 
 def test_labels_zonder_nachten_geeft_een_leesbare_fout(capsys):
-    with pytest.raises(SystemExit) as fout:
+    with pytest.raises(SystemExit) as error:
         main(["labels"])
-    assert fout.value.code == 2
-    assert "--nachten" in capsys.readouterr().err
+    assert error.value.code == 2
+    assert "--nights" in capsys.readouterr().err

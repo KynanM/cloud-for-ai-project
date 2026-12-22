@@ -1,4 +1,4 @@
-"""De configuratie inlezen. Geen paden of parameters hardcoded in de rest van de code."""
+"""Read the configuration. No paths or parameters are hardcoded in the rest of the code."""
 
 import os
 from pathlib import Path
@@ -8,42 +8,42 @@ import yaml
 PROJECT = Path(__file__).resolve().parent.parent
 
 
-def laad_config(pad: str | Path = PROJECT / "configs" / "default.yaml") -> dict:
-    """Lees de YAML-config en maak de paden absoluut, zodat het niet uitmaakt van waar je draait."""
-    cfg = yaml.safe_load(Path(pad).read_text(encoding="utf-8"))
-    cfg["data"]["pad"] = PROJECT / cfg["data"]["pad"]
-    cfg["data"]["voorbeeld"] = PROJECT / cfg["data"]["voorbeeld"]
-    cfg["model"]["pad"] = PROJECT / cfg["model"]["pad"]
-    cfg["model"]["advies_pad"] = PROJECT / cfg["model"]["advies_pad"]
-    cfg["model"]["manifest_pad"] = PROJECT / cfg["model"]["manifest_pad"]
-    # Het gepubliceerde model (python -m src.serving.publiceer, het image): OVERBOEKING_MODELMAP
-    # wijst naar de map met model, advies en manifest. Geldt voor de API én de opdrachtregel.
-    modelmap = os.environ.get("OVERBOEKING_MODELMAP")
-    if modelmap:
-        map_ = Path(modelmap) if Path(modelmap).is_absolute() else PROJECT / modelmap
-        cfg["model"]["pad"] = map_ / "model.joblib"
-        cfg["model"]["advies_pad"] = map_ / "advies.json"
-        cfg["model"]["manifest_pad"] = map_ / "manifest.json"
-    cfg["resultaten"] = PROJECT / cfg["resultaten"]
+def load_config(path: str | Path = PROJECT / "configs" / "default.yaml") -> dict:
+    """Read the YAML config and make its paths absolute, so you can run from any folder."""
+    cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    cfg["data"]["path"] = PROJECT / cfg["data"]["path"]
+    cfg["data"]["example"] = PROJECT / cfg["data"]["example"]
+    cfg["model"]["path"] = PROJECT / cfg["model"]["path"]
+    cfg["model"]["advice_path"] = PROJECT / cfg["model"]["advice_path"]
+    cfg["model"]["manifest_path"] = PROJECT / cfg["model"]["manifest_path"]
+    # The published model (python -m src.serving.publish): OVERBOOKING_MODEL_DIR points to the
+    # folder with model, advice settings and manifest. Holds for the API and for the command line.
+    model_dir = os.environ.get("OVERBOOKING_MODEL_DIR")
+    if model_dir:
+        folder = Path(model_dir) if Path(model_dir).is_absolute() else PROJECT / model_dir
+        cfg["model"]["path"] = folder / "model.joblib"
+        cfg["model"]["advice_path"] = folder / "advice.json"
+        cfg["model"]["manifest_path"] = folder / "manifest.json"
+    cfg["results"] = PROJECT / cfg["results"]
     cfg["logs"] = PROJECT / cfg["logs"]
     return cfg
 
 
-def alle_features(cfg: dict) -> list[str]:
-    """De kolommen waaruit het model leert. `country` alleen als het land aan staat."""
-    land = ["country"] if cfg["features"]["gebruik_land"] else []
-    return cfg["features"]["numeriek"] + cfg["features"]["categorisch"] + land
+def all_features(cfg: dict) -> list[str]:
+    """The columns the model learns from. `country` only when that feature is switched on."""
+    country = ["country"] if cfg["features"]["use_country"] else []
+    return cfg["features"]["numeric"] + cfg["features"]["categorical"] + country
 
 
-# De vuistregel kiest haar venster (baseline.venster_maanden, standaard alle historiek) op de
-# aankomstdatum, en heeft die dus nodig.
-AANKOMST = ["arrival_date_year", "arrival_date_month", "arrival_date_day_of_month"]
+# The rule of thumb picks its window (rule_of_thumb.window_months, all history by default) on
+# the arrival date, so it needs those columns.
+ARRIVAL = ["arrival_date_year", "arrival_date_month", "arrival_date_day_of_month"]
 
 
-def invoerkolommen(cfg: dict) -> list[str]:
-    """Wat een model te zien krijgt: de features plus de aankomstdatum. Nooit het label.
+def input_columns(cfg: dict) -> list[str]:
+    """What a model gets to see: the features plus the arrival date. Never the label.
 
-    De pijplijnen kiezen hier zelf hun features uit. De aankomstdatum gebruikt alleen de
-    vuistregel, om haar venster te bepalen.
+    The pipelines pick their own features from this. Only the rule of thumb uses the arrival
+    date, to determine its window.
     """
-    return list(dict.fromkeys(alle_features(cfg) + AANKOMST))
+    return list(dict.fromkeys(all_features(cfg) + ARRIVAL))

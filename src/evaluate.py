@@ -1,16 +1,16 @@
-"""De modellen naast elkaar, per hotel-nacht, op de validatie en op de test.
+"""The models side by side, per hotel-night, on the validation set and on the test set.
 
 python -m src.evaluate
 
-Voor elke variant (vuistregel, logreg en boosting, de laatste twee met en zonder land):
+For every variant (rule of thumb, logreg and boosting, the last two with and without country):
 
-1. leren op de training, voorspellen op de validatie. Daar wordt gekozen, en daar wordt de
-   spreidingsfactor per hotel geschat
-2. opnieuw leren op de hertraining, één keer meten op de test, met de factor van de
-   validatie. Op de test wordt niets gekozen
+1. fit on the training set, predict on the validation set. That is where the choice is made, and
+   where the spread factor per hotel is estimated
+2. fit again on the retraining set, measure once on the test set, with the factor from the
+   validation set. Nothing is chosen on the test set
 
-Schrijft naar de map `resultaten` uit de config: evaluatie.csv, groepen.csv, winstcurve.csv,
-winstcurve.png en ijking.png. Hier wordt gerekend; het tekenen staat in src/figuren.py.
+Writes to the folder `results` from the config: evaluation.csv, groups.csv, profit_curve.csv,
+profit_curve.png and calibration.png. This module calculates; the drawing is in src/figures.py.
 """
 
 import copy
@@ -20,25 +20,25 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import brier_score_loss, roc_auc_score
 
-from .config import laad_config
-from .data import bereid_voor, laad_data, stop_bij_fout
-from .kansen import voorspel
-from .logboek import zet_logging_op
-from .nachten import (
-    beoordeel,
-    bezetting,
-    capaciteit,
-    spreidingsfactor,
+from .config import load_config
+from .data import load_data, prepare, stop_on_error
+from .logbook import set_up_logging
+from .nights import (
+    assess,
+    capacity,
+    dispersion_factor,
+    occupancy,
 )
-from .train import bouw_pijplijn, grenzen, kenmerken_en_label, splits, volledige_nachten
+from .probabilities import predict_probabilities
+from .train import build_pipeline, complete_nights, features_and_label, limits, splits
 
-# Met `python -m` heet deze module "__main__". __spec__.name blijft de echte naam, zodat
-# de logregels altijd zeggen uit welke module ze komen.
+# With `python -m` this module is called "__main__". __spec__.name keeps the real name, so the
+# log lines always say which module they come from.
 logger = logging.getLogger(__spec__.name if __name__ == "__main__" else __name__)
 
-# (soort, land). De volgorde is ook die van de kleuren in de grafieken (src/figuren.py).
-VARIANTEN = [
-    ("vuistregel", False),
+# (kind, country). The order is also that of the colors in the charts (src/figures.py).
+VARIANTS = [
+    ("rule_of_thumb", False),
     ("logreg", False),
     ("boosting", False),
     ("logreg", True),
@@ -46,197 +46,197 @@ VARIANTEN = [
 ]
 
 
-def naam(soort: str, land: bool) -> str:
-    """De naam van een variant in de tabellen en grafieken, bv. "boosting zonder land"."""
-    return soort if soort == "vuistregel" else f"{soort} {'met' if land else 'zonder'} land"
+def name(kind: str, country: bool) -> str:
+    """The name of a variant in the tables and charts, e.g. "boosting without country"."""
+    return kind if kind == "rule_of_thumb" else f"{kind} {'with' if country else 'without'} country"
 
 
-def met(cfg: dict, soort: str, land: bool) -> dict:
-    """Een kopie van de config met een ander model en het land aan of uit; `cfg` blijft heel."""
-    nieuw = copy.deepcopy(cfg)
-    nieuw["model"]["soort"] = soort
-    nieuw["features"]["gebruik_land"] = land
-    return nieuw
+def with_variant(cfg: dict, kind: str, country: bool) -> dict:
+    """A copy of the config with another model and the country on or off; `cfg` is not changed."""
+    new = copy.deepcopy(cfg)
+    new["model"]["kind"] = kind
+    new["features"]["use_country"] = country
+    return new
 
 
-def per_hotel(metriek, y: np.ndarray, p: np.ndarray, hotels: np.ndarray, h: str) -> float:
-    """`metriek(y, p)` voor één hotel, of over beide samen als `h` "beide" is."""
-    if h == "beide":
-        return metriek(y, p)
-    return metriek(y[hotels == h], p[hotels == h])
+def per_hotel(metric, y: np.ndarray, p: np.ndarray, hotels: np.ndarray, h: str) -> float:
+    """`metric(y, p)` for one hotel, or over both together if `h` is "both"."""
+    if h == "both":
+        return metric(y, p)
+    return metric(y[hotels == h], p[hotels == h])
 
 
-# Per periode: waarop geleerd en waarop gemeten wordt
-PERIODES = [("validatie", "training", "validatie"), ("test", "hertraining", "test")]
+# Per period: what to fit on and what to measure on
+PERIODS = [("validation", "training", "validation"), ("test", "retraining", "test")]
 
 
-def per_groep(meet: pd.DataFrame, y: np.ndarray, p: np.ndarray, periode: str, model: str) -> list:
-    """Voorspeld tegenover echt voor Portugese boekingen en de rest: de controle op het land."""
-    prt = (meet["country"] == "PRT").to_numpy()
+def per_group(measure: pd.DataFrame, y: np.ndarray, p: np.ndarray, period: str, model: str) -> list:
+    """Predicted against actual for Portuguese bookings and the rest: the check on the country."""
+    prt = (measure["country"] == "PRT").to_numpy()
     return [
         {
-            "periode": periode,
+            "period": period,
             "model": model,
-            "groep": groep,
-            "boekingen": int(masker.sum()),
-            "voorspeld": p[masker].sum(),
-            "echt": int(y[masker].sum()),
-            "voorspeld_echt": p[masker].sum() / y[masker].sum(),
+            "group": group,
+            "bookings": int(mask.sum()),
+            "predicted": p[mask].sum(),
+            "actual": int(y[mask].sum()),
+            "predicted_actual": p[mask].sum() / y[mask].sum(),
         }
-        for groep, masker in [("PRT", prt), ("rest", ~prt)]
+        for group, mask in [("PRT", prt), ("rest", ~prt)]
     ]
 
 
-def evalueer_variant(
-    df: pd.DataFrame, delen: dict, c: dict, cap: dict, bezet: pd.DataFrame, model_naam: str
+def evaluate_variant(
+    df: pd.DataFrame, parts: dict, c: dict, cap: dict, occupied: pd.DataFrame, model_name: str
 ) -> tuple[list, list, dict]:
-    """Eén variant op de validatie en de test; de spreidingsfactor komt van de validatie.
+    """One variant on validation and test; the spread factor comes from the validation set.
 
-    Geeft de beoordelingen, de controle per groep en wat de grafieken nodig hebben.
+    Returns the assessments, the check per group and what the charts need.
     """
-    g = grenzen(c)
-    rijen, groepen, uitkomst = [], [], {}
-    for periode, leer, meet in PERIODES:
-        model = bouw_pijplijn(c).fit(*kenmerken_en_label(delen[leer], c))
-        p = voorspel(model, delen[meet], c)
-        begin, einde = g[f"{periode}_start"], g[f"{periode}_einde"]
-        nachten = volledige_nachten(delen[meet], p, begin, einde, c, df)
-        if periode == "validatie":
-            factor = spreidingsfactor(nachten)
-        y = delen[meet][c["doel"]].to_numpy()
-        tabel = beoordeel(nachten, factor, cap, bezet, c)
-        tabel["factor"] = tabel["hotel"].map(factor)
-        # Diagnostiek per boeking: niet de ML-metriek uit deel 1. Per hotel apart, en op de
-        # rij "beide" over beide hotels samen (vroeger stond de gepoolde waarde op elke rij).
-        hotels = delen[meet]["hotel"].to_numpy()
-        tabel["auc"] = [per_hotel(roc_auc_score, y, p, hotels, h) for h in tabel["hotel"]]
-        tabel["brier"] = [per_hotel(brier_score_loss, y, p, hotels, h) for h in tabel["hotel"]]
-        rijen.append(tabel.assign(periode=periode, model=model_naam))
-        groepen += per_groep(delen[meet], y, p, periode, model_naam)
-        uitkomst[periode] = {"y": y, "p": p, "nachten": nachten}
-    uitkomst["factor"] = factor
-    return rijen, groepen, uitkomst
+    g = limits(c)
+    rows, groups, outcome = [], [], {}
+    for period, learn, measure in PERIODS:
+        model = build_pipeline(c).fit(*features_and_label(parts[learn], c))
+        p = predict_probabilities(model, parts[measure], c)
+        begin, end = g[f"{period}_start"], g[f"{period}_end"]
+        nights = complete_nights(parts[measure], p, begin, end, c, df)
+        if period == "validation":
+            factor = dispersion_factor(nights)
+        y = parts[measure][c["target"]].to_numpy()
+        table = assess(nights, factor, cap, occupied, c)
+        table["factor"] = table["hotel"].map(factor)
+        # Diagnostics per booking: not the ML metric from part 1. Per hotel, and on the row "both"
+        # over both hotels together.
+        hotels = parts[measure]["hotel"].to_numpy()
+        table["auc"] = [per_hotel(roc_auc_score, y, p, hotels, h) for h in table["hotel"]]
+        table["brier"] = [per_hotel(brier_score_loss, y, p, hotels, h) for h in table["hotel"]]
+        rows.append(table.assign(period=period, model=model_name))
+        groups += per_group(parts[measure], y, p, period, model_name)
+        outcome[period] = {"y": y, "p": p, "nights": nights}
+    outcome["factor"] = factor
+    return rows, groups, outcome
 
 
-def evalueer(df: pd.DataFrame, ruw: pd.DataFrame, cfg: dict) -> dict:
-    """Alle varianten, beide periodes. Geeft de tabellen en wat de grafieken nodig hebben."""
-    delen = splits(df, cfg)
-    bezet = bezetting(ruw)
-    cap = capaciteit(bezet, grenzen(cfg)["training_einde"], cfg["advies"]["capaciteit_percentiel"])
-    rijen, groepen, per_variant = [], [], {}
-    for soort, land in VARIANTEN:
-        r, gr, per_variant[(soort, land)] = evalueer_variant(
-            df, delen, met(cfg, soort, land), cap, bezet, naam(soort, land)
+def evaluate(df: pd.DataFrame, raw: pd.DataFrame, cfg: dict) -> dict:
+    """All variants, both periods. Returns the tables and what the charts need."""
+    parts = splits(df, cfg)
+    occupied = occupancy(raw)
+    cap = capacity(occupied, limits(cfg)["training_end"], cfg["advice"]["capacity_percentile"])
+    rows, groups, per_variant = [], [], {}
+    for kind, country in VARIANTS:
+        r, gr, per_variant[(kind, country)] = evaluate_variant(
+            df, parts, with_variant(cfg, kind, country), cap, occupied, name(kind, country)
         )
-        rijen += r
-        groepen += gr
-    volgorde = ["periode", "model", "hotel"]
-    tabel = pd.concat(rijen, ignore_index=True)
-    tabel = tabel[volgorde + [k for k in tabel.columns if k not in volgorde]]
+        rows += r
+        groups += gr
+    order = ["period", "model", "hotel"]
+    table = pd.concat(rows, ignore_index=True)
+    table = table[order + [k for k in table.columns if k not in order]]
     return {
-        "tabel": tabel,
-        "groepen": pd.DataFrame(groepen),
+        "table": table,
+        "groups": pd.DataFrame(groups),
         "per_variant": per_variant,
         "cap": cap,
-        "bezet": bezet,
+        "occupied": occupied,
     }
 
 
-def zekerheden_winstcurve(cfg: dict) -> np.ndarray:
-    """De zekerheden voor de winstcurve, uit `advies.winstcurve`. Begin en einde inbegrepen."""
-    w = cfg["advies"]["winstcurve"]
-    # Een halve stap voorbij het einde, zodat het einde er zeker in zit ondanks afronding.
-    return np.round(np.arange(w["van"], w["tot"] + w["stap"] / 2, w["stap"]), 3)
+def confidences_profit_curve(cfg: dict) -> np.ndarray:
+    """The confidences for the profit curve, from `advice.profit_curve`. Both ends inclusive."""
+    w = cfg["advice"]["profit_curve"]
+    # Half a step past the end, so the end is always included despite rounding.
+    return np.round(np.arange(w["from"], w["to"] + w["step"] / 2, w["step"]), 3)
 
 
-def winstcurve(uitkomst: dict, cfg: dict, zekerheden: np.ndarray) -> pd.DataFrame:
-    """€ per volgeboekte nacht (beide hotels) bij elke zekerheid, voor elke variant zonder land."""
-    rijen = []
-    for (soort, land), u in uitkomst["per_variant"].items():
-        if land:
+def profit_curve(outcome: dict, cfg: dict, confidences: np.ndarray) -> pd.DataFrame:
+    """€ per fully booked night (both hotels) at every confidence, per variant without country."""
+    rows = []
+    for (kind, country), u in outcome["per_variant"].items():
+        if country:
             continue
-        for periode in ["validatie", "test"]:
-            for z in zekerheden:
-                t = beoordeel(
-                    u[periode]["nachten"], u["factor"], uitkomst["cap"], uitkomst["bezet"], cfg, z
+        for period in ["validation", "test"]:
+            for z in confidences:
+                t = assess(
+                    u[period]["nights"], u["factor"], outcome["cap"], outcome["occupied"], cfg, z
                 )
-                beide = t[t["hotel"] == "beide"].iloc[0]
-                rijen.append(
+                both = t[t["hotel"] == "both"].iloc[0]
+                rows.append(
                     {
-                        "periode": periode,
-                        "soort": soort,
-                        "zekerheid": z,
-                        "euro": beide["euro_per_volle_nacht"],
+                        "period": period,
+                        "kind": kind,
+                        "confidence": z,
+                        "euro": both["euro_per_full_night"],
                     }
                 )
-    return pd.DataFrame(rijen)
+    return pd.DataFrame(rows)
 
 
-def toon(tabel: pd.DataFrame, periode: str) -> None:
-    """Log de vergelijkingstabel van één periode, met korte kolomnamen."""
-    kolommen = {
+def show(table: pd.DataFrame, period: str) -> None:
+    """Log the comparison table of one period, with short column names."""
+    columns = {
         "model": "model",
         "hotel": "hotel",
         "mae": "MAE",
         "bias": "bias",
-        "voorspeld_echt": "voorsp/echt",
-        "te_veel": "nachten c<k",
-        "gem_k": "gem. k",
-        "volle_nachten": "volle n.",
-        "euro_per_volle_nacht": "€/volle n.",
-        "doorverwezen": "doorverw.",
+        "predicted_actual": "voorsp/actual",
+        "too_many": "nights c<k",
+        "mean_k": "mean k",
+        "full_nights": "full n.",
+        "euro_per_full_night": "€/full n.",
+        "walked": "walked.",
         "factor": "factor",
     }
-    deel = tabel[tabel["periode"] == periode][list(kolommen)].rename(columns=kolommen)
-    kop = periode.upper() + ("" if periode == "validatie" else " (alleen rapporteren)")
-    logger.info("%s\n%s", kop, deel.to_string(index=False, float_format=lambda x: f"{x:.2f}"))
+    part = table[table["period"] == period][list(columns)].rename(columns=columns)
+    head = period.upper() + ("" if period == "validation" else " (only reported)")
+    logger.info("%s\n%s", head, part.to_string(index=False, float_format=lambda x: f"{x:.2f}"))
 
 
-@stop_bij_fout()
+@stop_on_error()
 def main() -> None:
-    """python -m src.evaluate: alle varianten naast elkaar, tabellen en figuren naar resultaten/."""
-    cfg = laad_config()
-    zet_logging_op(cfg, "evaluate")
-    ruw = laad_data(cfg["data"]["pad"])
-    df = bereid_voor(ruw, cfg)
-    uitkomst = evalueer(df, ruw, cfg)
-    tabel, groepen = uitkomst["tabel"], uitkomst["groepen"]
+    """python -m src.evaluate: all variants side by side, tables and figures to results/."""
+    cfg = load_config()
+    set_up_logging(cfg, "evaluate")
+    raw = load_data(cfg["data"]["path"])
+    df = prepare(raw, cfg)
+    outcome = evaluate(df, raw, cfg)
+    table, groups = outcome["table"], outcome["groups"]
 
-    logger.info("Capaciteit: %s", ", ".join(f"{h} {c:.0f}" for h, c in uitkomst["cap"].items()))
-    for periode in ["validatie", "test"]:
-        toon(tabel, periode)
+    logger.info("Capacity: %s", ", ".join(f"{h} {c:.0f}" for h, c in outcome["cap"].items()))
+    for period in ["validation", "test"]:
+        show(table, period)
 
-    val = groepen[groepen["periode"] == "validatie"]
-    per_groep = val.pivot(index="model", columns="groep", values="voorspeld_echt").round(2)
-    logger.info("Voorspeld/echt per groep (validatie)\n%s", per_groep.to_string())
+    val = groups[groups["period"] == "validation"]
+    per_group = val.pivot(index="model", columns="group", values="predicted_actual").round(2)
+    logger.info("Predicted/actual per group (validation)\n%s", per_group.to_string())
 
-    zekerheid = cfg["advies"]["zekerheid"]
-    curve = winstcurve(uitkomst, cfg, zekerheden_winstcurve(cfg))
-    logger.info("Hoogste punt van de winstcurve")
-    for (periode, soort), lijn in curve.groupby(["periode", "soort"], sort=False):
-        top = lijn.loc[lijn["euro"].idxmax()]
-        bij = lijn.loc[(lijn["zekerheid"] - zekerheid).abs().idxmin(), "euro"]
+    confidence = cfg["advice"]["confidence"]
+    curve = profit_curve(outcome, cfg, confidences_profit_curve(cfg))
+    logger.info("Highest point of the profit curve")
+    for (period, kind), line in curve.groupby(["period", "kind"], sort=False):
+        top = line.loc[line["euro"].idxmax()]
+        at = line.loc[(line["confidence"] - confidence).abs().idxmin(), "euro"]
         logger.info(
-            "  %-10s%-12stop bij %.3f: € %.0f, bij %.2f: € %.0f",
-            periode,
-            soort,
-            top["zekerheid"],
+            "  %-10s%-12stop at %.3f: € %.0f, at %.2f: € %.0f",
+            period,
+            kind,
+            top["confidence"],
             top["euro"],
-            zekerheid,
-            bij,
+            confidence,
+            at,
         )
 
-    uit = cfg["resultaten"]
-    uit.mkdir(parents=True, exist_ok=True)
-    tabel.round(4).to_csv(uit / "evaluatie.csv", index=False)
-    groepen.round(4).to_csv(uit / "groepen.csv", index=False)
-    curve.round(4).to_csv(uit / "winstcurve.csv", index=False)
-    # Pas hier: wie alleen VARIANTEN of met() nodig heeft (het onderzoek), laadt geen Matplotlib.
-    from .figuren import teken_ijking, teken_winstcurve
+    out = cfg["results"]
+    out.mkdir(parents=True, exist_ok=True)
+    table.round(4).to_csv(out / "evaluation.csv", index=False)
+    groups.round(4).to_csv(out / "groups.csv", index=False)
+    curve.round(4).to_csv(out / "profit_curve.csv", index=False)
+    # Imported here: whoever only needs VARIANTS or with_variant() does not load Matplotlib.
+    from .figures import draw_calibration, draw_profit_curve
 
-    teken_winstcurve(curve, zekerheid, uit / "winstcurve.png")
-    teken_ijking(uitkomst, uit / "ijking.png")
-    logger.info("Weggeschreven naar %s", uit)
+    draw_profit_curve(curve, confidence, out / "profit_curve.png")
+    draw_calibration(outcome, out / "calibration.png")
+    logger.info("Results written to %s", out)
 
 
 if __name__ == "__main__":

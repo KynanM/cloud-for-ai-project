@@ -1,0 +1,7 @@
+min_coverage,model,nights,mae,bias
+0.0000,rule_of_thumb,180.0000,6.0919,1.2921
+0.0000,logreg without country,180.0000,5.7774,-0.7601
+0.0000,boosting without country,180.0000,4.6635,-1.7745
+0.9500,rule_of_thumb,164.0000,6.3566,1.6890
+0.9500,logreg without country,164.0000,5.7745,-0.3313
+0.9500,boosting without country,164.0000,4.7190,-1.5915

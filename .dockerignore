@@ -9,13 +9,13 @@ mlflow.db
 mlartifacts/
 mlruns/
 notebooks/
-resultaten/
+results/
 rapport/
 docs/
 tests/
 benchmarks/
-invoer/
-uitvoer/
+input_data/
+output/
 data/*
 !data/hotel_bookings.csv
 models/

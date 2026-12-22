@@ -1,2 +1,3 @@
-"""Serving en opereren (deel 3): de API, het manifest, de metingen, monitoring, publiceren,
-MLflow-tracking en de vrijgave die src.train voor deel 3 voorbereidt."""
+"""Serving and operating (part 3): the API, the manifest, the measurements, monitoring, publishing,
+MLflow tracking and the release step that src.train runs for part 3.
+"""

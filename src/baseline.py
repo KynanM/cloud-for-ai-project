@@ -1,19 +1,19 @@
-"""De vuistregel van de revenue manager: de baseline die elk model moet verslaan.
+"""The revenue manager's rule of thumb: the baseline every model has to beat.
 
-Een revenue manager kijkt niet naar 20 kolommen. Hij kijkt hoeveel boekingen van hetzelfde
-soort vroeger alsnog annuleerden: per hotel, marktsegment en hoe ver vooraf geboekt.
-Dat percentage is de kans voor elke nieuwe boeking van dat soort.
+A revenue manager does not look at 20 columns. They look at how many bookings of the same kind
+cancelled in the past: per hotel, market segment and how far ahead the booking was made.
+That percentage is the probability for every new booking of that kind.
 
-Twee keuzes maken hem eerlijk, en geen stroman:
+Two choices make it a fair baseline and not a straw man:
 
-- standaard alle historiek. Eerst stonden alleen de laatste 12 maanden ingesteld, omdat het
-  annulatiegedrag verschuift; op de validatie bleek alle historiek beter (MAE 6,36 tegenover
-  6,65, `resultaten/audit/experimenten.csv`). Een venster blijft instelbaar met `venster_maanden`
-- een groep met te weinig boekingen krijgt het percentage van het hotel. Drie boekingen
-  waarvan één annuleert, is geen 33 %
+- all history by default. At first only the last 12 months were used, because cancellation
+  behaviour shifts; on the validation set all history turned out better (MAE 6.36 against 6.65,
+  `results/audit/experiments.csv`). A window can still be set with `window_months`
+- a group with too few bookings gets the percentage of the hotel. Three bookings of which one
+  cancels is not 33%
 
-De klasse heeft `fit` en `predict_proba` zoals een scikit-learn-model, zodat ze in dezelfde
-evaluatie past. Ze neemt ruwe rijen: de kolommen die ze nodig heeft, kiest ze zelf.
+The class has `fit` and `predict_proba` like a scikit-learn model, so it fits in the same
+evaluation. It takes raw rows and picks the columns it needs itself.
 """
 
 import numpy as np
@@ -21,73 +21,73 @@ import pandas as pd
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.utils.validation import check_is_fitted
 
-from .data import aankomstdatum
+from .data import arrival_date
 
 
-class Vuistregel(ClassifierMixin, BaseEstimator):
-    """Het historische annulatiepercentage per hotel × market_segment × klasse van lead_time.
+class RuleOfThumb(ClassifierMixin, BaseEstimator):
+    """The historical cancellation rate per hotel × market_segment × lead_time class.
 
-    venster_maanden    alleen boekingen met aankomst in zoveel maanden vóór de laatste
-                       aankomst in de trainingsdata. None: alle historiek
-    lead_time_grenzen  de grenzen tussen de klassen, in dagen. (60, 120, 240) geeft
-                       <60, 60–120, 120–240 en 240+. Actieve boekingen hebben er minstens 30
-    minimum_groep      een groep met minder boekingen valt terug op het hotel
+    window_months    only bookings that arrive within this many months before the last arrival
+                     in the training data. None: all history
+    lead_time_edges  the limits between the classes, in days. (60, 120, 240) gives
+                     <60, 60–120, 120–240 and 240+. Active bookings have at least 30
+    minimum_group    a group with fewer bookings falls back on the hotel
     """
 
-    def __init__(self, venster_maanden=None, lead_time_grenzen=(60, 120, 240), minimum_groep=30):
-        self.venster_maanden = venster_maanden
-        self.lead_time_grenzen = lead_time_grenzen
-        self.minimum_groep = minimum_groep
+    def __init__(self, window_months=None, lead_time_edges=(60, 120, 240), minimum_group=30):
+        self.window_months = window_months
+        self.lead_time_edges = lead_time_edges
+        self.minimum_group = minimum_group
 
-    def _groep(self, X: pd.DataFrame) -> pd.Series:
-        grenzen = [-np.inf, *self.lead_time_grenzen, np.inf]
-        klasse = pd.cut(X["lead_time"], grenzen, right=False, labels=False)
+    def _group(self, X: pd.DataFrame) -> pd.Series:
+        limits = [-np.inf, *self.lead_time_edges, np.inf]
+        bucket = pd.cut(X["lead_time"], limits, right=False, labels=False)
         return (
             X["hotel"].astype(str)
             + " | "
             + X["market_segment"].astype(str)
             + " | "
-            + klasse.astype(str)
+            + bucket.astype(str)
         )
 
-    def fit(self, X: pd.DataFrame, y: pd.Series) -> "Vuistregel":
-        """Tel het annulatiepercentage per groep (met genoeg boekingen) en per hotel."""
+    def fit(self, X: pd.DataFrame, y: pd.Series) -> "RuleOfThumb":
+        """Count the cancellation rate per group (with enough bookings) and per hotel."""
         y = pd.Series(np.asarray(y), index=X.index)
-        if self.venster_maanden is not None:
-            aankomst = aankomstdatum(X)
-            begin = aankomst.max() - pd.DateOffset(months=self.venster_maanden)
-            X, y = X[aankomst > begin], y[aankomst > begin]
+        if self.window_months is not None:
+            arrival = arrival_date(X)
+            begin = arrival.max() - pd.DateOffset(months=self.window_months)
+            X, y = X[arrival > begin], y[arrival > begin]
 
-        per_groep = y.groupby(self._groep(X)).agg(["mean", "size"])
-        groot_genoeg = per_groep["size"] >= self.minimum_groep
-        self.per_groep_ = per_groep.loc[groot_genoeg, "mean"]
+        per_group = y.groupby(self._group(X)).agg(["mean", "size"])
+        large_enough = per_group["size"] >= self.minimum_group
+        self.per_group_ = per_group.loc[large_enough, "mean"]
         self.per_hotel_ = y.groupby(X["hotel"]).mean()
-        self.algemeen_ = y.mean()
+        self.general_ = y.mean()
         self.classes_ = np.array([0, 1])
         return self
 
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
-        """Per boeking [kans niet, kans wel]. Onbekende groep: het hotel. Onbekend hotel: alles."""
+        """Per booking [P(no), P(yes)]. Unknown group: use the hotel. Unknown hotel: use all."""
         check_is_fitted(self)
-        kans = (
-            self._groep(X)
-            .map(self.per_groep_)
+        probability = (
+            self._group(X)
+            .map(self.per_group_)
             .fillna(X["hotel"].map(self.per_hotel_))
-            .fillna(self.algemeen_)
+            .fillna(self.general_)
             .to_numpy(dtype=float)
         )
-        return np.column_stack([1 - kans, kans])
+        return np.column_stack([1 - probability, probability])
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
-        """Ja/nee per boeking (kans ≥ 0,5), voor scikit-learn; het advies gebruikt de kansen."""
+        """Yes/no per booking (probability ≥ 0.5), for scikit-learn; the advice does not use it."""
         return (self.predict_proba(X)[:, 1] >= 0.5).astype(int)
 
 
-def maak_vuistregel(cfg: dict) -> Vuistregel:
-    """De vuistregel met het venster, de lead-timegrenzen en de minimumgroep uit `vuistregel`."""
-    instellingen = cfg["vuistregel"]
-    return Vuistregel(
-        venster_maanden=instellingen["venster_maanden"],
-        lead_time_grenzen=tuple(instellingen["lead_time_grenzen"]),
-        minimum_groep=instellingen["minimum_groep"],
+def make_rule_of_thumb(cfg: dict) -> RuleOfThumb:
+    """The rule of thumb with the settings from `rule_of_thumb` in the config."""
+    settings = cfg["rule_of_thumb"]
+    return RuleOfThumb(
+        window_months=settings["window_months"],
+        lead_time_edges=tuple(settings["lead_time_edges"]),
+        minimum_group=settings["minimum_group"],
     )

@@ -1,21 +1,20 @@
-"""Het model achter een endpoint (deel 3). Batch: één verzoek met alle boekingen van een nacht.
+"""The model behind an endpoint (part 3). Batch: one request with all bookings of a night.
 
 uvicorn src.serving.api:app --host 0.0.0.0 --port 8000
-docker run -p 8000:8000 overboeking
+docker run -p 8000:8000 overbooking
 
-POST /advies   alle actieve boekingen van één adviesnacht → advies k per hotel
-POST /kansen   kans per boeking (zonder advies), voor wie de kansen zelf wil gebruiken
-GET  /health   draait de service, en welk model (run_id, commit)
-GET  /docs     de documentatie die FastAPI uit de type-annotaties maakt (les 07 p. 13)
+POST /advice         all active bookings of one advice night → advice k per hotel
+POST /probabilities  probability per booking (without advice), to use the probabilities yourself
+GET  /health         does the service run, and with which model (run_id, commit)
+GET  /docs           the documentation FastAPI makes from the type annotations (lesson 07 p. 13)
 
-Inputvalidatie in twee lagen: Pydantic per veld (type, bereik, toegelaten waarden: dezelfde regels
-als schema.INVOER, getest in tests/test_api.py), daarna Pandera en de scopecontrole in
-voer_job_uit(). Een ongeldig verzoek krijgt een 422 met per veld wat er mis is; een onverwachte
-fout een 500 met alleen het run-id. De stacktrace staat in de log, nooit in een antwoord.
+Input validation in two layers: Pydantic per field (type, range, allowed values: the same rules as
+schema.INPUT_DATA, tested in tests/test_api.py), then Pandera and the scope check in run_job(). An
+invalid request gets a 422 that says per field what is wrong; an unexpected error gives a 500 with
+only the run id. The stack trace is in the log, never in a response.
 
-Inferentiemodus: batch (docs/verantwoording.md, "Inferentiemodus"). Het model wordt één keer
-geladen bij het opstarten; laadt het niet, of horen model, advies en config niet bij elkaar
-(manifest), dan start de service niet.
+Inference mode: batch (docs/justification.md). The model is loaded once at startup; if it does not
+load, or model, advice and config do not belong together (manifest), the service does not start.
 """
 
 import logging
@@ -33,263 +32,266 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .. import schema
-from ..config import PROJECT, laad_config
-from ..data import OngeldigeDataError, valideer
-from ..logboek import zet_logging_op
-from ..predict import laad_advies, laad_model, onbekende_categorieen, voer_job_uit, voorspel
-from ..scope import BuitenScopeError
-from .manifest import controleer
-from .meting import Meting
+from ..config import PROJECT, load_config
+from ..data import InvalidDataError, validate
+from ..logbook import set_up_logging
+from ..predict import load_advice, load_model, predict_probabilities, run_job, unknown_categories
+from ..scope import OutOfScopeError
+from .manifest import check
 from .monitoring import drift
+from .timing import Timing
 
 logger = logging.getLogger(__name__)
 
-# Dezelfde toegelaten waarden als het schema (src/schema.py), niet overgetypt. Literal maakt er
-# in /docs een keuzelijst van, en een 422 met de toegelaten waarden.
-Maand = Literal[tuple(schema.MAANDEN)]  # type: ignore[valid-type]
+# The same allowed values as the schema (src/schema.py), not typed again. Literal turns them into
+# a list of choices in /docs, and into a 422 that names the allowed values.
+Month = Literal[tuple(schema.MONTHS)]  # type: ignore[valid-type]
 Hotel = Literal[tuple(schema.HOTELS)]  # type: ignore[valid-type]
-Maaltijd = Literal[tuple(schema.MAALTIJDEN)]  # type: ignore[valid-type]
-Segment = Literal[tuple(schema.SEGMENTEN)]  # type: ignore[valid-type]
-Kanaal = Literal[tuple(schema.KANALEN)]  # type: ignore[valid-type]
-Kamertype = Literal[tuple(schema.KAMERTYPES)]  # type: ignore[valid-type]
-Waarborg = Literal[tuple(schema.WAARBORGEN)]  # type: ignore[valid-type]
-Klanttype = Literal[tuple(schema.KLANTTYPES)]  # type: ignore[valid-type]
+Meal = Literal[tuple(schema.MEALS)]  # type: ignore[valid-type]
+Segment = Literal[tuple(schema.SEGMENTS)]  # type: ignore[valid-type]
+Channel = Literal[tuple(schema.CHANNELS)]  # type: ignore[valid-type]
+RoomType = Literal[tuple(schema.ROOM_TYPES)]  # type: ignore[valid-type]
+Deposit = Literal[tuple(schema.DEPOSITS)]  # type: ignore[valid-type]
+CustomerType = Literal[tuple(schema.CUSTOMER_TYPES)]  # type: ignore[valid-type]
 
 
-class Boeking(BaseModel):
-    """Eén boeking zoals het boekingssysteem ze exporteert, op het beslismoment."""
+class Booking(BaseModel):
+    """One booking as the booking system exports it, at the decision date."""
 
     model_config = ConfigDict(extra="ignore")
 
     hotel: Hotel
-    lead_time: int = Field(ge=0, le=3 * 365, description="dagen tussen boeken en aankomst")
+    lead_time: int = Field(ge=0, le=3 * 365, description="days between booking and arrival")
     arrival_date_year: int = Field(ge=2015)
-    arrival_date_month: Maand
+    arrival_date_month: Month
     arrival_date_day_of_month: int = Field(ge=1, le=31)
     stays_in_weekend_nights: int = Field(ge=0)
     stays_in_week_nights: int = Field(ge=0)
     adults: int = Field(ge=0)
     children: float | None = Field(default=None, ge=0)
     babies: int = Field(ge=0)
-    meal: Maaltijd
+    meal: Meal
     country: str | None = Field(default=None, pattern=r"^[A-Z]{2,3}$")
     market_segment: Segment
-    distribution_channel: Kanaal
+    distribution_channel: Channel
     is_repeated_guest: Literal[0, 1]
     previous_cancellations: int = Field(ge=0)
     previous_bookings_not_canceled: int = Field(ge=0)
-    reserved_room_type: Kamertype
-    deposit_type: Waarborg
-    customer_type: Klanttype
-    agent: float | None = Field(default=None, ge=0, description="id van de agent, leeg: geen")
-    adr: float = Field(lt=10_000, description="prijs per nacht in euro")
+    reserved_room_type: RoomType
+    deposit_type: Deposit
+    customer_type: CustomerType
+    agent: float | None = Field(default=None, ge=0, description="id of the agent, empty: none")
+    adr: float = Field(lt=10_000, description="price per night in euro")
 
 
-class AdviesVerzoek(BaseModel):
-    nacht: date = Field(description="de adviesnacht")
+class AdviceRequest(BaseModel):
+    night: date = Field(description="the advice night")
     as_of: date | None = Field(
-        default=None, description="het beslismoment: nacht − 30 dagen (contract A)"
+        default=None, description="the decision date: night − 30 days (contract A)"
     )
-    boekingen: list[Boeking] = Field(min_length=1)
+    bookings: list[Booking] = Field(min_length=1)
 
 
-class KansenVerzoek(BaseModel):
-    boekingen: list[Boeking] = Field(min_length=1)
+class ProbabilitiesRequest(BaseModel):
+    bookings: list[Booking] = Field(min_length=1)
 
 
-class Toestand:
-    """Wat bij het opstarten geladen wordt."""
+class State:
+    """What is loaded at startup."""
 
     cfg: dict
     model: object
-    instellingen: dict
+    settings: dict
     manifest: dict
 
 
-toestand = Toestand()
+state = State()
 
 
-def laad(config_pad=None) -> None:
-    """Config, manifest, model en advies laden. OVERBOEKING_MODELMAP wijst naar het gepubliceerde
-    model (models/actief/, `python -m src.serving.publiceer`); zonder: de paden uit de config."""
-    pad = config_pad or os.environ.get("OVERBOEKING_CONFIG", PROJECT / "configs" / "default.yaml")
-    cfg = laad_config(pad)  # met OVERBOEKING_MODELMAP: het gepubliceerde model
-    zet_logging_op(cfg, "api")
-    manifest = controleer(cfg)
-    if manifest.get("poorten_overgeslagen"):
-        raise SystemExit("Dit model heeft de poorten overgeslagen: niet publiceren.")
-    toestand.cfg = cfg
-    toestand.manifest = manifest
-    toestand.model = laad_model(cfg["model"]["pad"])
-    toestand.instellingen = laad_advies(cfg["model"]["advies_pad"])
-    logger.info("API klaar: run %s, model %s", manifest["run_id"], manifest["model"])
+def load(config_path=None) -> None:
+    """Load config, manifest, model and advice. OVERBOOKING_MODEL_DIR points to the published model
+    (models/active/, `python -m src.serving.publish`); without it: the paths from the config.
+    """
+    path = config_path or os.environ.get("OVERBOOKING_CONFIG", PROJECT / "configs" / "default.yaml")
+    cfg = load_config(path)  # with OVERBOOKING_MODEL_DIR: the published model
+    set_up_logging(cfg, "api")
+    manifest = check(cfg)
+    if manifest.get("gates_skipped"):
+        raise SystemExit("This model skipped the gates: do not publish it.")
+    state.cfg = cfg
+    state.manifest = manifest
+    state.model = load_model(cfg["model"]["path"])
+    state.settings = load_advice(cfg["model"]["advice_path"])
+    logger.info("API ready: run %s, model %s", manifest["run_id"], manifest["model"])
 
 
 @asynccontextmanager
-async def levensduur(app: FastAPI):
-    """Laad model, advies en manifest één keer bij het opstarten van de API."""
-    laad()
+async def lifespan(app: FastAPI):
+    """Load model, advice and manifest once, at the startup of the API."""
+    load()
     yield
 
 
 app = FastAPI(
-    title="Overboeken per hotel-nacht",
-    description="Advies k: zoveel kamers mag het hotel extra verkopen. Het model adviseert, de"
-    " revenue manager beslist.",
+    title="Overbooking per hotel-night",
+    description="Advice k: how many extra rooms the hotel may sell. The model advises, the"
+    " revenue manager decides.",
     version="3.0",
-    lifespan=levensduur,
+    lifespan=lifespan,
 )
 
 
-def log_verzoek(pad: str, status: int, latency_ms: float, **velden) -> None:
-    """Eén gestructureerde regel per verzoek: de servicemetrieken voor src.serving.monitoring."""
+def log_request(path: str, status: int, latency_ms: float, **fields) -> None:
+    """One structured line per request: the service metrics for src.serving.monitoring."""
     logger.info(
-        "verzoek %s %d %.1f ms",
-        pad,
+        "request %s %d %.1f ms",
+        path,
         status,
         latency_ms,
         extra={
-            "velden": {
-                "soort": "verzoek",
-                "pad": pad,
+            "fields": {
+                "kind": "request",
+                "path": path,
                 "status": status,
                 "latency_ms": round(latency_ms, 2),
-                "run_id": getattr(toestand, "manifest", {}).get("run_id"),
-                **velden,
+                "run_id": getattr(state, "manifest", {}).get("run_id"),
+                **fields,
             }
         },
     )
 
 
-def onbekend_aandeel(df: pd.DataFrame) -> float:
-    """Aandeel boekingen met minstens één categorie die het model nooit zag."""
-    onbekend = onbekende_categorieen(toestand.model, df, toestand.cfg)
-    if not onbekend:
+def unknown_share(df: pd.DataFrame) -> float:
+    """Share of bookings with at least one category the model never saw."""
+    unknown = unknown_categories(state.model, df, state.cfg)
+    if not unknown:
         return 0.0
-    masker = np.zeros(len(df), dtype=bool)
-    for kolom, waarden in onbekend.items():
-        masker |= df[kolom].astype(str).isin(waarden).to_numpy()
-    return float(masker.mean())
+    mask = np.zeros(len(df), dtype=bool)
+    for column, values in unknown.items():
+        mask |= df[column].astype(str).isin(values).to_numpy()
+    return float(mask.mean())
 
 
-def als_df(boekingen: list[Boeking]) -> pd.DataFrame:
-    """De boekingen uit het verzoek als DataFrame, met de types van de export."""
-    df = pd.DataFrame([b.model_dump() for b in boekingen])
+def to_df(bookings: list[Booking]) -> pd.DataFrame:
+    """The bookings from the request as a DataFrame, with the types of the export."""
+    df = pd.DataFrame([b.model_dump() for b in bookings])
     df["country"] = df["country"].astype("str").where(df["country"].notna(), None)
     return df.astype({"children": float, "agent": float, "adr": float})
 
 
 @app.exception_handler(RequestValidationError)
-async def ongeldig_verzoek(request: Request, fout: RequestValidationError):
-    """422 met per veld wat er mis is, als het verzoek de vorm niet heeft."""
-    velden = [
-        {"veld": ".".join(str(d) for d in f["loc"] if d != "body"), "melding": f["msg"]}
-        for f in fout.errors()
+async def invalid_request(request: Request, error: RequestValidationError):
+    """422 that says per field what is wrong, if the request does not have the right shape."""
+    fields = [
+        {"field": ".".join(str(d) for d in f["loc"] if d != "body"), "message": f["msg"]}
+        for f in error.errors()
     ]
-    log_verzoek(request.url.path, 422, 0.0, fout="ongeldige invoer", velden_fout=velden[:5])
-    return JSONResponse(status_code=422, content={"fout": "ongeldige invoer", "velden": velden})
+    log_request(request.url.path, 422, 0.0, error="invalid input", field_errors=fields[:5])
+    return JSONResponse(status_code=422, content={"error": "invalid input", "fields": fields})
 
 
-@app.exception_handler(OngeldigeDataError)
-async def ongeldige_data(request: Request, fout: OngeldigeDataError):
-    """422 met de schemafouten, als de boekingen het schema niet halen."""
-    log_verzoek(request.url.path, 422, 0.0, fout="schema", velden_fout=fout.fouten[:5])
+@app.exception_handler(InvalidDataError)
+async def invalid_data(request: Request, error: InvalidDataError):
+    """422 with the schema errors, if the bookings do not pass the schema."""
+    log_request(request.url.path, 422, 0.0, error="schema", field_errors=error.errors[:5])
     return JSONResponse(
         status_code=422,
-        content={"fout": "invoer voldoet niet aan het schema", "velden": fout.fouten},
+        content={"error": "input does not match the schema", "fields": error.errors},
     )
 
 
-@app.exception_handler(BuitenScopeError)
-async def buiten_scope(request: Request, fout: BuitenScopeError):
-    """422 met de reden, als het verzoek buiten het contract valt."""
-    log_verzoek(request.url.path, 422, 0.0, fout="buiten scope", reden=fout.reden)
+@app.exception_handler(OutOfScopeError)
+async def out_of_scope(request: Request, error: OutOfScopeError):
+    """422 with the reason, if the request is outside the contract."""
+    log_request(request.url.path, 422, 0.0, error="out of scope", reason=error.reason)
     return JSONResponse(
-        status_code=422, content={"fout": "buiten scope", "reden": fout.reden, "melding": str(fout)}
+        status_code=422,
+        content={"error": "out of scope", "reason": error.reason, "message": str(error)},
     )
 
 
 @app.exception_handler(Exception)
-async def onverwacht(request: Request, fout: Exception):
-    """500 zonder stacktrace naar buiten; de fout staat wel in de log."""
-    logger.exception("500 op %s", request.url.path)
-    log_verzoek(request.url.path, 500, 0.0, fout=type(fout).__name__)
+async def unexpected(request: Request, error: Exception):
+    """500 without a stack trace in the response; the error is in the log."""
+    logger.exception("500 on %s", request.url.path)
+    log_request(request.url.path, 500, 0.0, error=type(error).__name__)
     return JSONResponse(
         status_code=500,
-        content={"fout": "interne fout", "run_id": toestand.manifest.get("run_id")},
+        content={"error": "internal error", "run_id": state.manifest.get("run_id")},
     )
 
 
 @app.get("/health")
 def health() -> dict:
     """Which version runs: commit, training run, model and required certainty."""
-    m = toestand.manifest
+    m = state.manifest
     # Render sets RENDER_GIT_COMMIT; the build has no .git, so the manifest does not know the commit
     return {
         "status": "ok",
         "run_id": m["run_id"],
         "commit": os.environ.get("RENDER_GIT_COMMIT", m["commit"]),
         "model": m["model"],
-        "zekerheid": toestand.cfg["advies"]["zekerheid"],
+        "confidence": state.cfg["advice"]["confidence"],
     }
 
 
-@app.post("/advies")
-def advies(verzoek: AdviesVerzoek) -> dict:
-    """Alle actieve boekingen van één adviesnacht, beide hotels → advies k per hotel."""
+@app.post("/advice")
+def advice(request: AdviceRequest) -> dict:
+    """All active bookings of one advice night, both hotels → advice k per hotel."""
     start = time.perf_counter()
-    meting = Meting()
-    with meting.fase("json_naar_tabel"):
-        df = als_df(verzoek.boekingen)
-    job = voer_job_uit(
+    timing = Timing()
+    with timing.phase("json_to_table"):
+        df = to_df(request.bookings)
+    job = run_job(
         df,
-        toestand.model,
-        toestand.instellingen,
-        toestand.cfg,
-        pd.Timestamp(verzoek.nacht),
-        meting,
-        as_of=None if verzoek.as_of is None else pd.Timestamp(verzoek.as_of),
+        state.model,
+        state.settings,
+        state.cfg,
+        pd.Timestamp(request.night),
+        timing,
+        as_of=None if request.as_of is None else pd.Timestamp(request.as_of),
     )
-    advies_ = [
+    advice_ = [
         {
             "hotel": r.hotel,
-            "boekingen": int(r.boekingen),
-            "verwacht": round(float(r.verwacht), 3),
+            "bookings": int(r.bookings),
+            "expected": round(float(r.expected), 3),
             "k": int(r.k),
         }
-        for r in job.advies.itertuples()
+        for r in job.advice.itertuples()
     ]
     latency = (time.perf_counter() - start) * 1000
-    resultaat = meting.als_dict()
-    log_verzoek(
-        "/advies",
+    result = timing.to_dict()
+    log_request(
+        "/advice",
         200,
         latency,
-        nacht=verzoek.nacht.isoformat(),
-        n_boekingen=len(df),
-        n_uitgesloten=len(job.uitgesloten),
-        uitgesloten_per_reden=resultaat.get("uitgesloten_per_reden", {}),
-        onbekend_aandeel=round(onbekend_aandeel(df), 4),
-        drift_psi=drift(df, toestand.manifest.get("referentie", {})),
-        k={a["hotel"]: a["k"] for a in advies_},
-        verwacht={a["hotel"]: a["verwacht"] for a in advies_},
+        night=request.night.isoformat(),
+        n_bookings=len(df),
+        n_excluded=len(job.excluded),
+        excluded_per_reason=result.get("excluded_per_reason", {}),
+        unknown_share=round(unknown_share(df), 4),
+        drift_psi=drift(df, state.manifest.get("reference", {})),
+        k={a["hotel"]: a["k"] for a in advice_},
+        expected={a["hotel"]: a["expected"] for a in advice_},
     )
     return {
-        "run_id": toestand.manifest["run_id"],
-        "nacht": verzoek.nacht.isoformat(),
+        "run_id": state.manifest["run_id"],
+        "night": request.night.isoformat(),
         "as_of": job.as_of.date().isoformat(),
-        "zekerheid": toestand.cfg["advies"]["zekerheid"],
-        "advies": advies_,
-        "uitgesloten": job.uitgesloten.to_dict(orient="records"),
+        "confidence": state.cfg["advice"]["confidence"],
+        "advice": advice_,
+        "excluded": job.excluded.to_dict(orient="records"),
         "latency_ms": round(latency, 2),
-        "fases_ms": resultaat["fases_ms"],
+        "phases_ms": result["phases_ms"],
     }
 
 
-@app.post("/kansen")
-def kansen(verzoek: KansenVerzoek) -> dict:
-    """De kans per boeking dat ze alsnog annuleert of een no-show wordt. Geen advies, geen scope:
-    wie dit gebruikt, krijgt alleen de ruwe kans."""
-    df = valideer(als_df(verzoek.boekingen), schema.invoer_schema(toestand.cfg))
-    p = voorspel(toestand.model, df, toestand.cfg)
-    return {"run_id": toestand.manifest["run_id"], "kansen": [round(float(x), 6) for x in p]}
+@app.post("/probabilities")
+def probabilities(request: ProbabilitiesRequest) -> dict:
+    """The probability per booking that it still cancels or becomes a no-show. No advice, no scope
+    check: you only get the raw probability.
+    """
+    df = validate(to_df(request.bookings), schema.input_schema(state.cfg))
+    p = predict_probabilities(state.model, df, state.cfg)
+    return {"run_id": state.manifest["run_id"], "probabilities": [round(float(x), 6) for x in p]}

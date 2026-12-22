@@ -17,20 +17,20 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from src import schema  # noqa: E402
-from src.data import laad_data  # noqa: E402
-from src.predict import laad_advies, laad_model, voer_job_uit  # noqa: E402
+from src.data import load_data  # noqa: E402
+from src.predict import load_advice, load_model, run_job  # noqa: E402
 
 # Elke test hier laadt de API en start een proces: buiten de snelle set (pytest -m "not traag").
-# Deel 3: buiten pytest -m "not deel3"
-pytestmark = [pytest.mark.traag, pytest.mark.deel3]
+# Deel 3: buiten pytest -m "not part3"
+pytestmark = [pytest.mark.slow, pytest.mark.part3]
 
-NACHT = "2017-08-15"
+NIGHT = "2017-08-15"
 AS_OF = "2017-07-16"
 
 
 @pytest.fixture(scope="module")
 def client(cfg):
-    if not cfg["model"]["manifest_pad"].exists():
+    if not cfg["model"]["manifest_path"].exists():
         pytest.skip("geen getraind model in models/: eerst python -m src.train")
     from src.serving.api import app
 
@@ -39,20 +39,20 @@ def client(cfg):
 
 
 @pytest.fixture(scope="module")
-def boekingen(cfg):
-    df = laad_data(cfg["data"]["voorbeeld"], valideer_met=None)
-    kolommen = list(schema.INVOER.columns)
-    return json.loads(df[kolommen].to_json(orient="records"))
+def bookings(cfg):
+    df = load_data(cfg["data"]["example"], validate_with=None)
+    columns = list(schema.INPUT_DATA.columns)
+    return json.loads(df[columns].to_json(orient="records"))
 
 
-def verzoek(boekingen, **extra):
-    return {"nacht": NACHT, "as_of": AS_OF, "boekingen": boekingen, **extra}
+def request(bookings, **extra):
+    return {"night": NIGHT, "as_of": AS_OF, "bookings": bookings, **extra}
 
 
 def test_health(client):
-    antwoord = client.get("/health")
-    assert antwoord.status_code == 200
-    assert {"status", "run_id", "commit", "model"} <= set(antwoord.json())
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert {"status", "run_id", "commit", "model"} <= set(response.json())
 
 
 def test_health_shows_the_commit_from_render(client, monkeypatch):
@@ -60,27 +60,27 @@ def test_health_shows_the_commit_from_render(client, monkeypatch):
     assert client.get("/health").json()["commit"] == "abc123"
 
 
-def test_advies_is_dat_van_de_opdrachtregel(client, boekingen, cfg):
-    antwoord = client.post("/advies", json=verzoek(boekingen))
-    assert antwoord.status_code == 200, antwoord.text
-    inhoud = antwoord.json()
+def test_advies_is_dat_van_de_opdrachtregel(client, bookings, cfg):
+    response = client.post("/advice", json=request(bookings))
+    assert response.status_code == 200, response.text
+    content = response.json()
 
-    df = laad_data(cfg["data"]["voorbeeld"], valideer_met=None)
-    job = voer_job_uit(
+    df = load_data(cfg["data"]["example"], validate_with=None)
+    job = run_job(
         df,
-        laad_model(cfg["model"]["pad"]),
-        laad_advies(cfg["model"]["advies_pad"]),
+        load_model(cfg["model"]["path"]),
+        load_advice(cfg["model"]["advice_path"]),
         cfg,
-        pd.Timestamp(NACHT),
+        pd.Timestamp(NIGHT),
     )
-    verwacht = {r.hotel: int(r.k) for r in job.advies.itertuples()}
-    assert {a["hotel"]: a["k"] for a in inhoud["advies"]} == verwacht
-    assert inhoud["uitgesloten"] == []
-    assert inhoud["latency_ms"] > 0
+    expected = {r.hotel: int(r.k) for r in job.advice.itertuples()}
+    assert {a["hotel"]: a["k"] for a in content["advice"]} == expected
+    assert content["excluded"] == []
+    assert content["latency_ms"] > 0
 
 
 @pytest.mark.parametrize(
-    ("veld", "waarde"),
+    ("field", "value"),
     [
         ("hotel", "Motel"),
         ("adr", 50_000),
@@ -88,87 +88,87 @@ def test_advies_is_dat_van_de_opdrachtregel(client, boekingen, cfg):
         ("arrival_date_month", "Juli"),
         ("meal", "XX"),
         ("is_repeated_guest", 2),
-        ("lead_time", "veel"),
+        ("lead_time", "many"),
     ],
 )
-def test_ongeldig_veld_geeft_422_met_de_veldnaam(client, boekingen, veld, waarde):
-    kapot = [dict(b) for b in boekingen]
-    kapot[3][veld] = waarde
-    antwoord = client.post("/advies", json=verzoek(kapot))
-    assert antwoord.status_code == 422
-    inhoud = antwoord.json()
-    assert inhoud["fout"] == "ongeldige invoer"
-    assert any(f"boekingen.3.{veld}" == f["veld"] for f in inhoud["velden"])
-    assert "Traceback" not in antwoord.text
+def test_ongeldig_veld_geeft_422_met_de_veldnaam(client, bookings, field, value):
+    broken = [dict(b) for b in bookings]
+    broken[3][field] = value
+    response = client.post("/advice", json=request(broken))
+    assert response.status_code == 422
+    content = response.json()
+    assert content["error"] == "invalid input"
+    assert any(f"bookings.3.{field}" == f["field"] for f in content["fields"])
+    assert "Traceback" not in response.text
 
 
-def test_ontbrekend_veld(client, boekingen):
-    kapot = [dict(b) for b in boekingen]
-    del kapot[0]["adr"]
-    antwoord = client.post("/advies", json=verzoek(kapot))
-    assert antwoord.status_code == 422
-    assert any(f["veld"] == "boekingen.0.adr" for f in antwoord.json()["velden"])
+def test_ontbrekend_veld(client, bookings):
+    broken = [dict(b) for b in bookings]
+    del broken[0]["adr"]
+    response = client.post("/advice", json=request(broken))
+    assert response.status_code == 422
+    assert any(f["field"] == "bookings.0.adr" for f in response.json()["fields"])
 
 
 def test_geen_json(client):
-    antwoord = client.post(
-        "/advies", content=b"geen json", headers={"content-type": "application/json"}
+    response = client.post(
+        "/advice", content=b"geen json", headers={"content-type": "application/json"}
     )
-    assert antwoord.status_code == 422
-    assert "Traceback" not in antwoord.text
+    assert response.status_code == 422
+    assert "Traceback" not in response.text
 
 
 def test_lege_lijst(client):
-    antwoord = client.post("/advies", json=verzoek([]))
-    assert antwoord.status_code == 422
+    response = client.post("/advice", json=request([]))
+    assert response.status_code == 422
 
 
-def test_buiten_scope_wordt_uitgesloten_met_reden(client, boekingen):
-    gemengd = [dict(b) for b in boekingen]
-    gemengd[0]["deposit_type"] = "Non Refund"
-    gemengd[1]["lead_time"] = 10
-    antwoord = client.post("/advies", json=verzoek(gemengd))
-    assert antwoord.status_code == 200
-    redenen = {u["rij"]: u["reden"] for u in antwoord.json()["uitgesloten"]}
-    assert redenen == {0: "non_refund", 1: "lead_time_onder_horizon"}
+def test_buiten_scope_wordt_uitgesloten_met_reden(client, bookings):
+    mixed = [dict(b) for b in bookings]
+    mixed[0]["deposit_type"] = "Non Refund"
+    mixed[1]["lead_time"] = 10
+    response = client.post("/advice", json=request(mixed))
+    assert response.status_code == 200
+    reasons = {u["row"]: u["reason"] for u in response.json()["excluded"]}
+    assert reasons == {0: "non_refund", 1: "lead_time_below_horizon"}
 
 
-def test_as_of_buiten_contract_a(client, boekingen):
-    antwoord = client.post("/advies", json=verzoek(boekingen, as_of="2017-08-01"))
-    assert antwoord.status_code == 422
-    assert antwoord.json()["reden"] == "as_of_niet_contract_a"
+def test_as_of_buiten_contract_a(client, bookings):
+    response = client.post("/advice", json=request(bookings, as_of="2017-08-01"))
+    assert response.status_code == 422
+    assert response.json()["reason"] == "as_of_not_contract_a"
 
 
-def test_kansen(client, boekingen):
-    antwoord = client.post("/kansen", json={"boekingen": boekingen[:5]})
-    assert antwoord.status_code == 200
-    kansen = antwoord.json()["kansen"]
-    assert len(kansen) == 5 and all(0 <= p <= 1 for p in kansen)
+def test_probabilities(client, bookings):
+    response = client.post("/probabilities", json={"bookings": bookings[:5]})
+    assert response.status_code == 200
+    probabilities = response.json()["probabilities"]
+    assert len(probabilities) == 5 and all(0 <= p <= 1 for p in probabilities)
 
 
-def literal_waarden(annotatie) -> set:
-    args = typing.get_args(annotatie)
-    if typing.get_origin(annotatie) is typing.Literal:
+def literal_values(annotation) -> set:
+    args = typing.get_args(annotation)
+    if typing.get_origin(annotation) is typing.Literal:
         return set(args)
-    return set().union(*(literal_waarden(a) for a in args)) if args else set()
+    return set().union(*(literal_values(a) for a in args)) if args else set()
 
 
 def test_pydantic_en_pandera_zeggen_hetzelfde():
     # Twee lagen validatie mogen niet uit elkaar lopen: zelfde kolommen, zelfde toegelaten waarden
-    from src.serving.api import Boeking
+    from src.serving.api import Booking
 
-    velden = Boeking.model_fields
-    assert set(velden) == set(schema.INVOER.columns)
-    for naam, kolom in schema.INVOER.columns.items():
-        for controle in kolom.checks:
-            stat = controle.statistics
+    fields = Booking.model_fields
+    assert set(fields) == set(schema.INPUT_DATA.columns)
+    for name, column in schema.INPUT_DATA.columns.items():
+        for check in column.checks:
+            stat = check.statistics
             if "allowed_values" in stat:
-                assert literal_waarden(velden[naam].annotation) == set(stat["allowed_values"]), naam
-        assert (velden[naam].default is None) == kolom.nullable, naam
+                assert literal_values(fields[name].annotation) == set(stat["allowed_values"]), name
+        assert (fields[name].default is None) == column.nullable, name
 
 
 def test_de_api_laadt_de_trainingscode_niet():
     # In een apart proces: in deze testsessie is src.train al door andere tests geladen
     code = "import sys, src.serving.api; print('src.train' in sys.modules)"
-    uit = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
-    assert uit.stdout.strip() == "False"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "False"

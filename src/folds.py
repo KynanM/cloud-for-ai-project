@@ -1,55 +1,55 @@
-"""Rolling origin: meerdere meetblokken in de tijd, elk met hetzelfde embargo als de split.
+"""Rolling origin: several evaluation blocks in time, each with the same embargo as the split.
 
-Eén validatieblok (Q1 2017, winter) is een smalle basis voor een modelkeuze. Hier wordt elk model
-op vier opeenvolgende kwartalen gemeten, telkens geleerd op alles wat vóór het embargo van dat
-kwartaal ligt. De test (vanaf april 2017) blijft erbuiten.
+One validation block (Q1 2017, winter) is a narrow basis for choosing a model. Here every model is
+measured on four consecutive quarters, each time trained on everything before the embargo of that
+quarter. The test period (from April 2017) stays out of it.
 
-De embargoformule is die van `grenzen()` in src/train.py: een boeking mag alleen in de training als
-haar afloop gekend is op het eerste beslismoment van het meetblok (horizon_dagen vóór de eerste
-aankomst, plus een dag voor de no-shows).
+The embargo formula is that of `limits()` in src/train.py: a booking may only be in the training
+set if its outcome is known at the first decision date of the evaluation block (horizon_days before
+the first arrival, plus one day for the no-shows).
 """
 
 from dataclasses import dataclass
 
 import pandas as pd
 
-from .data import aankomstdatum
+from .data import arrival_date
 
 
-def embargo_einde(start, cfg: dict) -> pd.Timestamp:
-    """De laatste aankomstdatum die mag meeleren voor een meetblok dat op `start` begint."""
-    embargo = pd.Timedelta(days=cfg["label"]["horizon_dagen"] + 1)
+def embargo_end(start, cfg: dict) -> pd.Timestamp:
+    """The last arrival date that may be used to train for a block that begins on `start`."""
+    embargo = pd.Timedelta(days=cfg["label"]["horizon_days"] + 1)
     return pd.Timestamp(start) - embargo - pd.Timedelta(days=1)
 
 
 @dataclass
 class Fold:
-    naam: str
+    name: str
     begin: pd.Timestamp
-    einde: pd.Timestamp
-    train_einde: pd.Timestamp
+    end: pd.Timestamp
+    train_end: pd.Timestamp
     train: pd.DataFrame
-    meet: pd.DataFrame
+    measure: pd.DataFrame
 
 
 def folds(df: pd.DataFrame, cfg: dict) -> list[Fold]:
-    """Eén fold per meetblok uit `rolling.meetblokken`. Geen enkel blok raakt de testperiode."""
-    aankomst = aankomstdatum(df)
+    """One fold per block in `rolling.evaluation_blocks`. No block touches the test period."""
+    arrival = arrival_date(df)
     test_start = pd.Timestamp(cfg["split"]["test_start"])
-    uit = []
-    for begin, einde in cfg["rolling"]["meetblokken"]:
-        begin, einde = pd.Timestamp(begin), pd.Timestamp(einde)
-        if einde >= test_start:
-            raise ValueError(f"Meetblok {begin:%Y-%m-%d}–{einde:%Y-%m-%d} raakt de test")
-        grens = embargo_einde(begin, cfg)
-        uit.append(
+    out = []
+    for begin, end in cfg["rolling"]["evaluation_blocks"]:
+        begin, end = pd.Timestamp(begin), pd.Timestamp(end)
+        if end >= test_start:
+            raise ValueError(f"Block {begin:%Y-%m-%d}–{end:%Y-%m-%d} overlaps the test period")
+        limit = embargo_end(begin, cfg)
+        out.append(
             Fold(
-                naam=f"{begin:%Y-%m}",
+                name=f"{begin:%Y-%m}",
                 begin=begin,
-                einde=einde,
-                train_einde=grens,
-                train=df[aankomst <= grens],
-                meet=df[aankomst.between(begin, einde)],
+                end=end,
+                train_end=limit,
+                train=df[arrival <= limit],
+                measure=df[arrival.between(begin, end)],
             )
         )
-    return uit
+    return out

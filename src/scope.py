@@ -1,14 +1,14 @@
-"""Het toepassingsdomein: welke boekingen het model mag beoordelen. Eén bron voor training en
-voorspellen.
+"""The scope: which bookings the model may assess. One source for training and prediction.
 
-Training houdt alleen boekingen binnen de scope van deel 1 over (`schoon_op()` in src/data.py) die
-actief zijn op hun beslismoment (`maak_label()`). Bij voorspellen moet dezelfde grens gelden, anders
-krijgt het hotel een advies voor boekingen waarop het model nooit getraind is. Het invoerschema
-(`schema.INVOER`) laat die boekingen bewust door: het controleert of een export geldig is, niet of
-het model er iets over mag zeggen.
+Training keeps only bookings within the scope of part 1 (`clean()` in src/data.py) that are active
+at their decision date (`make_label()`). The same limits must hold at prediction time, otherwise
+the hotel gets an advice for bookings the model was never trained on. The input schema
+(`schema.INPUT_DATA`) lets those bookings through on purpose: it checks whether an export is valid,
+not whether the model may say something about it.
 
-Per boeking een reden (`REDENEN`), en voor het verzoek als geheel het besliscontract (contract A,
-docs/inputcontract.md): het beslismoment `as_of` ligt `horizon_dagen` vóór de adviesnacht.
+Every excluded booking gets a reason (`REASONS`). The request as a whole has to meet the decision
+contract (contract A, docs/inputcontract.md): the decision date `as_of` is `horizon_days` before
+the advice night.
 """
 
 import logging
@@ -16,162 +16,162 @@ import logging
 import numpy as np
 import pandas as pd
 
-from .datums import aankomstdatum
+from .dates import arrival_date
 
 logger = logging.getLogger(__name__)
 
-# Uit de opschoning van deel 1: gelden bij training én voorspellen
-OPSCHONING = ["non_refund", "adr_te_laag", "adr_te_hoog", "nul_nachten"]
-# Alleen bij voorspellen: bij training regelt maak_label() dit via het beslismoment
-CONTRACT = ["lead_time_onder_horizon", "al_aangekomen"]
-REDENEN = OPSCHONING + CONTRACT
+# From the cleaning of part 1: hold for training and for prediction
+CLEANING = ["non_refund", "adr_too_low", "adr_too_high", "zero_nights"]
+# Only at prediction time: in training make_label() handles this through the decision date
+CONTRACT = ["lead_time_below_horizon", "already_arrived"]
+REASONS = CLEANING + CONTRACT
 
 
-class BuitenScopeError(ValueError):
-    """Het verzoek als geheel valt buiten het besliscontract of het toepassingsdomein.
+class OutOfScopeError(ValueError):
+    """The request as a whole is outside the decision contract or the scope of the model.
 
-    `reden` is een korte code, de melding legt uit wat er mis is.
+    `reason` is a short code, the message explains what is wrong.
     """
 
-    def __init__(self, melding: str, reden: str):
-        super().__init__(melding)
-        self.reden = reden
+    def __init__(self, message: str, reason: str):
+        super().__init__(message)
+        self.reason = reason
 
 
-def opschoningsmasker(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Per boeking en per reden uit de opschoning: True als de boeking erom buiten scope valt."""
-    regels = cfg["opschoning"]
-    nachten = df["stays_in_weekend_nights"] + df["stays_in_week_nights"]
+def cleaning_mask(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """Per booking and per cleaning reason: True if the booking is out of scope because of it."""
+    lines = cfg["cleaning"]
+    nights = df["stays_in_weekend_nights"] + df["stays_in_week_nights"]
     return pd.DataFrame(
         {
-            "non_refund": df["deposit_type"] == regels["uitgesloten_deposit"],
-            "adr_te_laag": df["adr"] <= regels["adr_min"],
-            "adr_te_hoog": df["adr"] >= regels["adr_max"],
-            "nul_nachten": nachten <= 0,
+            "non_refund": df["deposit_type"] == lines["excluded_deposit"],
+            "adr_too_low": df["adr"] <= lines["adr_min"],
+            "adr_too_high": df["adr"] >= lines["adr_max"],
+            "zero_nights": nights <= 0,
         },
         index=df.index,
     )
 
 
-def contractmasker(
-    df: pd.DataFrame, cfg: dict, nacht: pd.Timestamp, as_of: pd.Timestamp
+def contract_mask(
+    df: pd.DataFrame, cfg: dict, night: pd.Timestamp, as_of: pd.Timestamp
 ) -> pd.DataFrame:
-    """Per boeking: valt ze buiten contract A voor de adviesnacht?
+    """Per booking: is it outside contract A for the advice night?
 
-    lead_time_onder_horizon  minder dan horizon_dagen vooraf geboekt: op haar eigen beslismoment
-                             bestond ze nog niet, het model zag zulke boekingen nooit
-    al_aangekomen            verblijft in de adviesnacht, maar kwam al vóór het beslismoment aan
-                             (verblijf van meer dan 30 nachten): geen actieve boeking meer op T
+    lead_time_below_horizon  booked less than horizon_days ahead: at its own decision date it did
+                             not exist yet, the model never saw such bookings
+    already_arrived          stays during the advice night but arrived before the decision date
+                             (a stay of more than 30 nights): no longer an active booking at T
 
-    "Geboekt na het beslismoment" is geen aparte reden: voor een boeking die de nacht bevat,
-    geldt aankomst ≤ nacht, dus geboekt = aankomst − lead_time ≤ nacht − 30 = as_of zodra
-    lead_time ≥ 30. Die controle zit dus al in de eerste reden (docs/inputcontract.md).
+    "Booked after the decision date" is not a separate reason: for a booking that includes the
+    night, arrival ≤ night, so booked = arrival − lead_time ≤ night − 30 = as_of as soon as
+    lead_time ≥ 30. The first reason already covers that check (docs/inputcontract.md).
     """
-    aankomst = aankomstdatum(df)
-    vertrek = aankomst + pd.to_timedelta(
+    arrival = arrival_date(df)
+    departure = arrival + pd.to_timedelta(
         df["stays_in_weekend_nights"] + df["stays_in_week_nights"], unit="D"
     )
-    in_nacht = (aankomst <= nacht) & (nacht < vertrek)
+    in_night = (arrival <= night) & (night < departure)
     return pd.DataFrame(
         {
-            "lead_time_onder_horizon": df["lead_time"] < cfg["label"]["horizon_dagen"],
-            "al_aangekomen": in_nacht & (aankomst < as_of),
+            "lead_time_below_horizon": df["lead_time"] < cfg["label"]["horizon_days"],
+            "already_arrived": in_night & (arrival < as_of),
         },
         index=df.index,
     )
 
 
-def binnen_opschoning(df: pd.DataFrame, cfg: dict) -> pd.Series:
-    """True voor elke boeking die door de opschoning komt; data.schoon_op() gebruikt dit."""
-    return ~opschoningsmasker(df, cfg).any(axis=1)
+def within_cleaning(df: pd.DataFrame, cfg: dict) -> pd.Series:
+    """True for every booking that passes the cleaning; data.clean() uses this."""
+    return ~cleaning_mask(df, cfg).any(axis=1)
 
 
-def eerste_reden(masker: pd.DataFrame) -> pd.Series:
-    """Per boeking de eerste reden in REDENEN-volgorde, of leeg."""
-    redenen = np.array(masker.columns)
-    waar = masker.to_numpy()
-    eerste = np.where(waar.any(axis=1), redenen[waar.argmax(axis=1)], "")
-    return pd.Series(eerste, index=masker.index)
+def first_reason(mask: pd.DataFrame) -> pd.Series:
+    """Per booking the first reason in the order of REASONS, or empty."""
+    reasons = np.array(mask.columns)
+    where = mask.to_numpy()
+    first = np.where(where.any(axis=1), reasons[where.argmax(axis=1)], "")
+    return pd.Series(first, index=mask.index)
 
 
-def beslismoment(cfg: dict, nacht: pd.Timestamp, as_of, aangenomen: bool) -> pd.Timestamp:
-    """Het beslismoment van het verzoek, getoetst aan contract A.
+def decision_date(cfg: dict, night: pd.Timestamp, as_of, assumed: bool) -> pd.Timestamp:
+    """The decision date of the request, checked against contract A.
 
-    Leeg: `nacht − horizon_dagen`, met een waarschuwing. Faalt met BuitenScopeError als het niet
-    precies `horizon_dagen` vóór de adviesnacht ligt.
+    Empty: `night − horizon_days`, with a warning. Fails with OutOfScopeError if it is not
+    exactly `horizon_days` before the advice night.
     """
-    horizon = cfg["label"]["horizon_dagen"]
-    if as_of is None or aangenomen:
-        as_of = nacht - pd.Timedelta(days=horizon) if as_of is None else as_of
-        logger.warning("Geen beslismoment (as_of) meegegeven: aangenomen %s", f"{as_of:%Y-%m-%d}")
+    horizon = cfg["label"]["horizon_days"]
+    if as_of is None or assumed:
+        as_of = night - pd.Timedelta(days=horizon) if as_of is None else as_of
+        logger.warning("No decision date (as_of) given: assumed %s", f"{as_of:%Y-%m-%d}")
     as_of = pd.Timestamp(as_of)
-    if (nacht - as_of).days != horizon:
-        raise BuitenScopeError(
-            f"Contract A: het beslismoment ligt {horizon} dagen vóór de adviesnacht. Voor de nacht"
-            f" van {nacht:%Y-%m-%d} is dat {nacht - pd.Timedelta(days=horizon):%Y-%m-%d},"
-            f" niet {as_of:%Y-%m-%d}.",
-            "as_of_niet_contract_a",
+    if (night - as_of).days != horizon:
+        raise OutOfScopeError(
+            f"Contract A: the decision date is {horizon} days before the advice night. For night"
+            f" {night:%Y-%m-%d} that is {night - pd.Timedelta(days=horizon):%Y-%m-%d},"
+            f" not {as_of:%Y-%m-%d}.",
+            "as_of_not_contract_a",
         )
     return as_of
 
 
-def pas_beleid_toe(
-    df: pd.DataFrame, reden: pd.Series, cfg: dict
+def apply_policy(
+    df: pd.DataFrame, reason: pd.Series, cfg: dict
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Splits op de reden: (binnen scope, uitgesloten met rij en reden).
+    """Split on the reason: (within scope, excluded with row and reason).
 
-    Beleid (`inferentie.buiten_scope`): `sluit_uit` geeft de uitgesloten boekingen terug,
-    `weiger` laat het hele verzoek falen zodra er één buiten scope valt.
+    Policy (`inference.out_of_scope`): `exclude` returns the excluded bookings, `reject` makes
+    the whole request fail as soon as one booking is out of scope.
     """
-    buiten = reden != ""
-    uitgesloten = pd.DataFrame(
-        {"rij": np.flatnonzero(buiten.to_numpy()), "reden": reden[buiten].to_numpy()}
+    outside = reason != ""
+    excluded = pd.DataFrame(
+        {"row": np.flatnonzero(outside.to_numpy()), "reason": reason[outside].to_numpy()}
     )
-    binnen = df[~buiten]
-    if buiten.any():
-        tellingen = reden[buiten].value_counts().to_dict()
-        logger.warning("%d boeking(en) buiten scope: %s", int(buiten.sum()), tellingen)
-        if cfg.get("inferentie", {}).get("buiten_scope", "sluit_uit") == "weiger":
-            raise BuitenScopeError(
-                f"{int(buiten.sum())} boeking(en) vallen buiten het toepassingsdomein: {tellingen}",
-                "buiten_scope",
+    within = df[~outside]
+    if outside.any():
+        counts = reason[outside].value_counts().to_dict()
+        logger.warning("%d booking(s) out of scope: %s", int(outside.sum()), counts)
+        if cfg.get("inference", {}).get("out_of_scope", "exclude") == "reject":
+            raise OutOfScopeError(
+                f"{int(outside.sum())} booking(s) are outside the scope of the model: {counts}",
+                "out_of_scope",
             )
-    return binnen, uitgesloten
+    return within, excluded
 
 
-def controleer_portefeuille(binnen: pd.DataFrame, nacht: pd.Timestamp) -> None:
-    """Faalt als er na de uitsluitingen niets overblijft, of niemand in de adviesnacht verblijft."""
-    if binnen.empty:
-        raise BuitenScopeError(
-            "Geen enkele boeking valt binnen het toepassingsdomein van het model.",
-            "alles_buiten_scope",
+def check_portfolio(within: pd.DataFrame, night: pd.Timestamp) -> None:
+    """Fails if nothing is left after the exclusions, or if nobody stays in the advice night."""
+    if within.empty:
+        raise OutOfScopeError(
+            "No booking is within the scope of the model.",
+            "everything_out_of_scope",
         )
-    aankomst = aankomstdatum(binnen)
-    vertrek = aankomst + pd.to_timedelta(
-        binnen["stays_in_weekend_nights"] + binnen["stays_in_week_nights"], unit="D"
+    arrival = arrival_date(within)
+    departure = arrival + pd.to_timedelta(
+        within["stays_in_weekend_nights"] + within["stays_in_week_nights"], unit="D"
     )
-    if not ((aankomst <= nacht) & (nacht < vertrek)).any():
-        raise BuitenScopeError(
-            f"Geen enkele boeking verblijft in de nacht van {nacht:%Y-%m-%d}: geen portefeuille"
-            " om een advies voor te geven.",
-            "geen_portefeuille",
+    if not ((arrival <= night) & (night < departure)).any():
+        raise OutOfScopeError(
+            f"No booking stays in the night of {night:%Y-%m-%d}: there is no portfolio"
+            " to give an advice for.",
+            "no_portfolio",
         )
 
 
-def controleer_scope(
-    df: pd.DataFrame, cfg: dict, nacht, as_of=None, aangenomen: bool = False
+def check_scope(
+    df: pd.DataFrame, cfg: dict, night, as_of=None, assumed: bool = False
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Splits de invoer in (binnen scope, uitgesloten met reden). Faalt met BuitenScopeError als
-    het verzoek als geheel niet klopt.
+    """Split the input into (within scope, excluded with reason). Fails with OutOfScopeError if
+    the request as a whole is not valid.
 
-    `as_of` leeg: dan is het beslismoment `nacht − horizon_dagen` (contract A), met een
-    waarschuwing. Het beleid voor boekingen buiten scope: zie pas_beleid_toe().
+    `as_of` empty: the decision date is then `night − horizon_days` (contract A), with a warning.
+    The policy for bookings out of scope: see apply_policy().
     """
     if len(df) == 0:
-        raise BuitenScopeError("Geen boekingen in het verzoek.", "leeg")
-    nacht = pd.Timestamp(nacht)
-    as_of = beslismoment(cfg, nacht, as_of, aangenomen)
-    masker = pd.concat([opschoningsmasker(df, cfg), contractmasker(df, cfg, nacht, as_of)], axis=1)
-    binnen, uitgesloten = pas_beleid_toe(df, eerste_reden(masker[REDENEN]), cfg)
-    controleer_portefeuille(binnen, nacht)
-    return binnen, uitgesloten
+        raise OutOfScopeError("No bookings in the request.", "empty")
+    night = pd.Timestamp(night)
+    as_of = decision_date(cfg, night, as_of, assumed)
+    mask = pd.concat([cleaning_mask(df, cfg), contract_mask(df, cfg, night, as_of)], axis=1)
+    within, excluded = apply_policy(df, first_reason(mask[REASONS]), cfg)
+    check_portfolio(within, night)
+    return within, excluded

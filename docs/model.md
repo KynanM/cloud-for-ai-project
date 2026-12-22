@@ -2,10 +2,10 @@
 
 De inhoudelijke uitleg van het model, voor wie wil weten *waarom* het zo werkt. Om het project
 te draaien heb je dit niet nodig: zie de [README](../README.md). Elke keuze met haar opties en
-cijfers staat in [verantwoording.md](verantwoording.md); dit document is de doorlopende uitleg.
+cijfers staat in [justification.md](justification.md); dit document is de doorlopende uitleg.
 
-De cijfers hieronder komen uit `resultaten/` en worden gecontroleerd door
-`tests/test_bewijsregister.py`: verandert een resultaat, dan faalt die test tot de tekst klopt.
+De cijfers hieronder komen uit `results/` en worden gecontroleerd door
+`tests/test_evidence_register.py`: verandert een resultaat, dan faalt die test tot de tekst klopt.
 
 ## Data
 
@@ -20,7 +20,7 @@ Bron: Antonio, N., de Almeida, A. & Nunes, L. (2019). Hotel booking demand datas
 Er staan geen namen of contactgegevens in. `country` gebruikt het model niet: de kolom is
 waarschijnlijk pas na het beslismoment ingevuld (zie [Bevindingen](#bevindingen)).
 
-`data/nieuwe_boekingen.csv` is geldige voorbeeldinvoer om te voorspellen: de 76 boekingen die
+`data/new_bookings.csv` is geldige voorbeeldinvoer om te voorspellen: de 76 boekingen die
 op 16 juli 2017 nog actief waren en op 15 augustus 2017 aankomen, zonder hun afloop. Gasten die
 eerder aankwamen en die nacht nog blijven, zitten er niet in. In productie zou de export van het
 beslismoment alle actieve boekingen van die nacht bevatten.
@@ -53,9 +53,9 @@ dezelfde stappen doorlopen. Enkele vaststellingen:
 ## Van ruwe export naar trainingsset
 
 1. **Valideren** (`src/schema.py`): de csv moet aan het schema voldoen, anders stopt alles.
-2. **Opschonen** (`schoon_op()` in `src/data.py`): de boekingen buiten scope gaan eruit. Dat zijn
+2. **Opschonen** (`clean()` in `src/data.py`): de boekingen buiten scope gaan eruit. Dat zijn
    `Non Refund`, een `adr` van 0 of minder of van 1 000 of meer, en verblijven van nul nachten.
-3. **Label** (`maak_label()`): alleen boekingen die 30 dagen vóór aankomst nog actief zijn.
+3. **Label** (`make_label()`): alleen boekingen die 30 dagen vóór aankomst nog actief zijn.
    Label 1 als ze daarna alsnog geannuleerd worden of een no-show worden. Er blijven
    50 824 boekingen over, met een basiskans van 14,3 %.
 
@@ -69,11 +69,11 @@ gekend, kan het later veranderen, wat is beslist) in
 [docs/feature_beschikbaarheid.csv](feature_beschikbaarheid.csv), en wanneer een label
 gekend is in [docs/label_beschikbaarheid.md](label_beschikbaarheid.md).
 
-Hoeveel boekingen elk filter weghaalt, per hotel en jaar: `resultaten/audit/filterwaterval.csv`.
+Hoeveel boekingen elk filter weghaalt, per hotel en jaar: `results/audit/filter_waterfall.csv`.
 
 ### Het schema
 
-Twee schema's: `INVOER` (een boeking zoals het boekingssysteem ze exporteert) en `TRAINING`
+Twee schema's: `INPUT_DATA` (een boeking zoals het boekingssysteem ze exporteert) en `TRAINING`
 (dezelfde export plus de eindstatus). Per kolom ligt het type vast, net als het bereik, de
 toegelaten waarden en of ze leeg mag zijn. `TRAINING` controleert ook de dataset als geheel:
 de mediaan van `adr`, de mediaan van `lead_time`, en het aandeel annulaties en no-shows. Dat
@@ -111,17 +111,17 @@ kans op annuleren, en het hotel zou nooit overboeken.
 Een willekeurige split laat de toekomst in de training lekken: een boeking van augustus 2017
 helpt dan een boeking van januari 2017 voorspellen. Daarom wordt op aankomstdatum gesplitst.
 Met een willekeurige split haalt de logistische regressie een AUC van 0,756, met de split in de
-tijd 0,627 (boosting: 0,797 tegenover 0,695, `resultaten/audit/split.csv`). Het verschil wijst
+tijd 0,627 (boosting: 0,797 tegenover 0,695, `results/audit/split.csv`). Het verschil wijst
 op optimisme door de tijd te mengen, en deels op exacte kopieën die over de split vallen. Met
 de kopieën samen aan één kant zakt de willekeurige AUC naar 0,735 (logreg) en 0,759 (boosting):
-kopieën verklaren 16 % en 37 % van het verschil (`resultaten/audit/split_duplicaten.csv`). De
+kopieën verklaren 16 % en 37 % van het verschil (`results/audit/split_duplicates.csv`). De
 twee splits meten ook niet op dezelfde boekingen, dus het hele verschil is niet zomaar lek.
 
 Tussen training en validatie zit een **embargo**. Op 2 december beslis je voor 1 januari. De
 afloop van boekingen met aankomst in december ken je dan nog niet, dus die mogen niet in de
 training. Een no-show ken je pas de dag na aankomst, vandaar nog een dag extra. De training
 stopt dus op 30 november. Hetzelfde geldt voor de hertraining vóór de test: die stopt op
-28 februari. De datums staan in `configs/default.yaml`, het embargo rekent `grenzen()` in
+28 februari. De datums staan in `configs/default.yaml`, het embargo rekent `limits()` in
 `src/train.py` uit. `tests/test_split.py` controleert het met de aankomstdatums zelf.
 
 Het model wordt gekozen en tegengehouden op de validatie. Daarna wordt het opnieuw getraind
@@ -130,20 +130,20 @@ keer op de test gemeten. Op de test wordt niets gekozen.
 
 ## De modellen
 
-| `model.soort` | Wat |
+| `model.kind` | Wat |
 |---|---|
-| `vuistregel` | de baseline, wat de revenue manager vandaag doet (`src/baseline.py`) |
+| `rule_of_thumb` | de baseline, wat de revenue manager vandaag doet (`src/baseline.py`) |
 | `logreg` | logistische regressie: lege waarden invullen, schalen, one-hot-encoderen |
 | `boosting` | `HistGradientBoostingClassifier`, met de categorieën als categorieën, 100 iteraties. Zonder vroege stop, want die zet een willekeurig stuk van de training apart |
 
 De **vuistregel** neemt het historische annulatiepercentage, per hotel ×
 `market_segment` × klasse van `lead_time` (<60, 60–120, 120–240, 240+ dagen). Een groep met
 minder dan 30 boekingen krijgt het percentage van het hotel. Ze gebruikt alle historiek
-(`venster_maanden: null`): op de validatie is dat de sterkere baseline (MAE 6,36 tegenover 6,65
+(`window_months: null`): op de validatie is dat de sterkere baseline (MAE 6,36 tegenover 6,65
 met de laatste 12 maanden). Een sterkere baseline maakt de poort strenger.
 
 Alles wat iets leert uit de data zit ín de pijplijn, ook het groeperen van het land
-(`land_als_groep` in `src/kenmerken.py`). Ruwe rijen uit het boekingssysteem gaan er dus
+(`country_as_group` in `src/features.py`). Ruwe rijen uit het boekingssysteem gaan er dus
 rechtstreeks in.
 
 ### Wisselen van model
@@ -154,7 +154,7 @@ Eén sleutel in `configs/default.yaml`, en daarna opnieuw trainen:
 model:
   soort: boosting      # vuistregel | logreg | boosting
 features:
-  gebruik_land: false  # true: het land als PRT tegenover de rest
+  use_country: false  # true: het land als PRT tegenover de rest
 ```
 
 ```bash
@@ -162,7 +162,7 @@ python -m src.train
 ```
 
 `src.train` traint wat in de config staat, en schrijft het alleen weg als het door de poorten
-komt. `soort: vuistregel` komt er dus nooit door: ze kan zichzelf niet verslaan. Om alle
+komt. `kind: rule_of_thumb` komt er dus nooit door: ze kan zichzelf niet verslaan. Om alle
 modellen te vergelijken, hoef je de config niet aan te passen: `python -m src.evaluate`
 draait ze allemaal, met en zonder land.
 
@@ -175,17 +175,17 @@ draait ze allemaal, met en zonder land.
    p × (1 − p). Het label blijft verankerd op de aankomst: dat is een vereenvoudiging, gemeten in
    [docs/besliscontract.md](besliscontract.md). De eerste nachten van een periode delen hun
    portefeuille met gasten die vóór de periode aankwamen; een nacht telt pas mee als minstens
-   95 % van haar boeking-nachten in de periode zit (`evaluatie.min_dekking`). Zo vallen er 16 van
+   95 % van haar boeking-nachten in de periode zit (`evaluation.min_coverage`). Zo vallen er 16 van
    de 180 nachten op de validatie weg en 11 van de 306 op de test.
 2. **Spreidingsfactor.** Boekingen annuleren niet los van elkaar, want een groep annuleert
    samen. De spreiding wordt daarom vermenigvuldigd met een factor per hotel en per model,
    geschat op de validatie: de wortel uit het gemiddelde van (echt − verwacht)² / variantie,
    met een minimum van 1. Voor boosting is dat 2,5 voor City en 1,5 voor Resort.
 3. **Advies k.** Het grootste aantal waarvoor P(minstens k annulaties) ≥ 0,80, met een
-   normale benadering. Er is geen maximum per nacht (`advies.max_aandeel: null`); de
+   normale benadering. Er is geen maximum per nacht (`advice.max_share: null`); de
    bescherming voor de gast is de zekerheid zelf. De risicogrens van 20 % begrenst het advies
    niet tijdens het voorspellen: ze is het criterium waarmee de zekerheid op de validatie
-   gekozen is (`drempel()` in `src/onderzoek/experimenten.py`), en wordt na de evaluatie gemeten.
+   gekozen is (`threshold()` in `src/research/experiments.py`), en wordt na de evaluatie gemeten.
 4. **Capaciteit.** De dataset zegt niet hoeveel kamers er zijn. Daarom het 99ste percentiel
    van de bezette kamers per nacht in de training, uit alle uitgecheckte boekingen. City komt
    op 226 kamers, Resort op 184. Een nacht telt als volgeboekt vanaf 95 % van de capaciteit.
@@ -194,16 +194,16 @@ draait ze allemaal, met en zonder land.
    en W = 2 loont de k-de kamer zolang P(minstens k) ≥ W / (r + W) = 0,80. Daar komt de
    drempel vandaan. Dit is een **europroxy**: ze klopt als de nacht op het beslismoment precies
    volgeboekt is en elke extra kamer verkocht wordt. Zie
-   [docs/business_aannames.md](business_aannames.md).
+   [docs/business_assumptions.md](business_assumptions.md).
 
-Dezelfde functie (`met_advies()` in `src/nachten.py`) geeft het advies in de evaluatie en in
+Dezelfde functie (`with_advice()` in `src/nights.py`) geeft het advies in de evaluatie en in
 `src.predict`. Wat geëvalueerd wordt, is dus wat het hotel te zien krijgt.
 
 ### Resultaten
 
-`python -m src.evaluate` schrijft alles naar `resultaten/`: `evaluatie.csv` (per model en per
-hotel, met de gevoeligheid voor r = 0,3 of W = 3), `groepen.csv`, `winstcurve.csv`,
-`winstcurve.png` en `ijking.png`. `python -m src.onderzoek.experimenten` voegt in `resultaten/audit/` de
+`python -m src.evaluate` schrijft alles naar `results/`: `evaluation.csv` (per model en per
+hotel, met de gevoeligheid voor r = 0,3 of W = 3), `groups.csv`, `profit_curve.csv`,
+`profit_curve.png` en `calibration.png`. `python -m src.research.experiments` voegt in `results/audit/` de
 vergelijkingen, de foutenanalyse en de gevoeligheid toe. Hieronder beide hotels samen.
 
 Validatie (Q1 2017, 164 hotel-nachten, waarvan 30 volgeboekt). Hier wordt gekozen. "Te veel":
@@ -229,7 +229,7 @@ gerapporteerd:
 | boosting met land | 5,39 | 1,01 | 700 | 0,23 | 9 % |
 
 "Te veel" is hier over beide hotels samen. Per hotel, voor boosting zonder land
-(`resultaten/evaluatie.csv`): City 6 % op de validatie en **22 % op de test**, Resort 16 % en
+(`results/evaluation.csv`): City 6 % op de validatie en **22 % op de test**, Resort 16 % en
 10 %. Op de test gaat City dus over de risicogrens. Dat is gemeten, niet achteraf weggewerkt: de
 test kiest niets.
 
@@ -239,7 +239,7 @@ vergelijking: waarom ze niet in aanmerking komen, staat in bevinding 1. Eerst ha
 iteraties (validatie 4,87). De AUC op de training lag veel hoger dan op de validatie (0,85
 tegenover 0,69); 100 iteraties is op de validatie aantoonbaar beter en is overgenomen. Eén ronde,
 geen zoektocht: zie de bewijskaart "Hyperparameters" in
-[docs/verantwoording.md](verantwoording.md).
+[docs/justification.md](justification.md).
 
 | AUC | validatie | test |
 |---|---|---|
@@ -250,24 +250,24 @@ geen zoektocht: zie de bewijskaart "Hyperparameters" in
 ### De poorten vóór het wegschrijven
 
 `python -m src.train` schrijft het model alleen weg als het **alle** poorten haalt, allemaal op de
-validatie (nooit op de test). Ze staan in `src/poorten.py`; de grenzen in `configs/default.yaml`
+validatie (nooit op de test). Ze staan in `src/gates.py`; de grenzen in `configs/default.yaml`
 en `configs/benchmark.yaml`.
 
 | Soort | Poort | Waarom | Boosting |
 |---|---|---|---|
 | ML | lagere MAE per hotel-nacht dan de vuistregel | anders heeft het model geen reden om te bestaan | 4,72 tegenover 6,36 |
 | ML | AUC minstens 0,60 (`minimum_auc`) | daaronder rangschikt het model nauwelijks beter dan toeval | 0,695 |
-| ML | per hotel voorspeld/echt tussen 0,8 en 1,25 (`poorten.ijking_per_hotel`) | een som van kansen moet geijkt zijn, per hotel | |
-| beleid | per hotel hoogstens 20 % nachten met minder annulaties dan k (`advies.risicogrens`) | een gepoold gemiddelde kan één hotel verbergen | |
+| ML | per hotel voorspeld/echt tussen 0,8 en 1,25 (`gates.calibration_per_hotel`) | een som van kansen moet geijkt zijn, per hotel | |
+| beleid | per hotel hoogstens 20 % nachten met minder annulaties dan k (`advice.risk_limit`) | een gepoold gemiddelde kan één hotel verbergen | |
 | software | p95-latency van de kern voor één nacht binnen 1 000 ms | de softwaremetriek is een grens | |
-| software | modelbestand hoogstens 50 MB (`poorten.max_model_mb`) | het image en het laden blijven klein | |
+| software | modelbestand hoogstens 50 MB (`gates.max_model_mb`) | het image en het laden blijven klein | |
 
 Elke poort wordt gemeten en gelogd, ook als een eerdere al faalt: in de log en het manifest staat
 waarom een model niet weggeschreven werd. Haalt het ze allemaal, dan wordt het opnieuw getraind op
 de hertraining, één keer op de test gemeten, en weggeschreven. Naast `models/model.joblib` komt
-`models/advies.json`: de spreidingsfactor per hotel (van de validatie) en de capaciteit per hotel
-(van de training). Die heeft `src.predict` nodig voor k. `tests/test_poorten.py` test de poorten,
-`tests/test_systeem.py` controleert dat een model dat ze niet haalt niets achterlaat.
+`models/advice.json`: de spreidingsfactor per hotel (van de validatie) en de capaciteit per hotel
+(van de training). Die heeft `src.predict` nodig voor k. `tests/test_gates.py` test de poorten,
+`tests/test_system.py` controleert dat een model dat ze niet haalt niets achterlaat.
 
 ### Het manifest
 
@@ -276,7 +276,7 @@ data, een hash van de config, de features, de trainperiode, de zekerheid, de ver
 bibliotheken en de sha256 van model en advies (`src/serving/manifest.py`). `src.predict` stopt met een
 duidelijke melding als het model- of adviesbestand niet van die run is, of als de config sinds het
 trainen anders beslist (features, label, split, advies of model). Een andere winstcurve of
-gevoeligheidsanalyse mag wel. Getest in `tests/test_systeem.py`, ook met een bewust verwisseld
+gevoeligheidsanalyse mag wel. Getest in `tests/test_system.py`, ook met een bewust verwisseld
 advies.
 
 ## Bevindingen
@@ -307,7 +307,7 @@ Wat de data zegt, voor de boekingen die actief zijn op het beslismoment:
 
 Dat is geen bewijs, want het boekingssysteem zelf kan je niet bevragen. Maar alle signalen
 wijzen dezelfde kant op, en een lek kost meer dan een feature die je mist. Daarom staat
-`gebruik_land` op `false`. Met `true` kan je het model met land nog altijd vergelijken.
+`use_country` op `false`. Met `true` kan je het model met land nog altijd vergelijken.
 
 Op de MAE per hotel-nacht helpt het land trouwens weinig: op de validatie 4,58 tegenover 4,72,
 op de test zelfs slechter (5,39 tegenover 5,11).
@@ -347,7 +347,7 @@ van de testnachten het maximum van 11 kamers, voor elk model. Dan beslist het ma
 model.
 
 Dezelfde beslisregel, met en zonder maximum, en met en zonder spreidingsfactor
-(`resultaten/audit/zonder_rem.csv`):
+(`results/audit/without_brake.csv`):
 
 | € per volle nacht | validatie | test | te veel (test) | doorverwezen per volle nacht, test |
 |---|---|---|---|---|
@@ -369,18 +369,18 @@ Dezelfde beslisregel, met en zonder maximum, en met en zonder spreidingsfactor
   februari, meten op maart) blijft het zonder factor niet binnen de grens (36 %), met factor wel
   (19 %).
 
-**Daarom is het maximum weggehaald** (`advies.max_aandeel: null`) en is het model opnieuw
+**Daarom is het maximum weggehaald** (`advice.max_share: null`) en is het model opnieuw
 getraind. Het advies wordt nu begrensd door de zekerheid van 0,80, niet door een vast aantal
 kamers. De risicogrens is het criterium waartegen die zekerheid op de validatie gekozen is; ze
 grijpt niet in bij het voorspellen. De prijs: op de test worden 0,54 gasten per volle nacht
 doorverwezen in plaats van 0,09, in City 0,86. Dat zit in de europroxy (W = 2 × adr per gast).
 Gepoold blijft het binnen de risicogrens (16 %), maar City alleen gaat er op de test over
-(22 %). Wil het hotel toch een maximum, dan volstaat `max_aandeel` in de config;
-`resultaten/audit/maximum.csv` toont wat 5, 7,5 en 10 % kosten.
+(22 %). Wil het hotel toch een maximum, dan volstaat `max_share` in de config;
+`results/audit/maximum.csv` toont wat 5, 7,5 en 10 % kosten.
 
 ### 4. De winstcurve: 0,80 blijft, ook zonder maximum
 
-![Winstcurve](../resultaten/winstcurve.png)
+![Winstcurve](../results/profit_curve.png)
 
 | Model | top validatie | top test |
 |---|---|---|
@@ -393,12 +393,12 @@ validatie over de risicogrens (meer dan 20 % van de nachten te veel) en zakt de 
 0,85 zakt ze ook. De zekerheid volgt uit de bedragen (W / (r + W) = 0,80), en wordt alleen
 vervangen als een andere op de validatie binnen de risicogrens blijft én aantoonbaar meer
 oplevert. 0,725 haalt 13,9 € meer per volle nacht, met een 90 %-bootstrapinterval van −34,9 tot
-+56,6 €: niet aantoonbaar. 0,80 blijft (`resultaten/audit/drempel.csv`). Het punt wordt niet op
++56,6 €: niet aantoonbaar. 0,80 blijft (`results/audit/threshold.csv`). Het punt wordt niet op
 de test gekozen.
 
 ### 5. IJking: ruwweg juist, met ruis
 
-![IJking](../resultaten/ijking.png)
+![IJking](../results/calibration.png)
 
 Elk punt is een tiende van de validatie, ongeveer 440 boekingen. Logreg en boosting volgen de
 diagonaal ruwweg tussen 5 en 30 %, met uitschieters. Logreg is bovenaan te zeker: in de
@@ -407,9 +407,9 @@ verschillende kansen en volgt de diagonaal het slechtst. In totaal onderschat bo
 aantal annulaties per nacht op de validatie met 10 % en overschat het op de test met 7 %. Dat
 de fout van teken wisselt tussen winter en zomer, wijst eerder op het seizoen dan op de
 ijking. Per maand is dat duidelijk: in City −8,3 annulaties per nacht in januari, +6,4 in juni
-(`resultaten/audit/segment_nacht.csv`). Een korter trainingsvenster (12 maanden), herijken per
-hotel en elke maand hertrainen zijn getest en afgewezen (`experimenten.csv`, `spreiding.csv`,
-`hertraining.csv`). Elke maand hertrainen maakt de bias kleiner, maar de MAE op de validatie
+(`results/audit/segment_night.csv`). Een korter trainingsvenster (12 maanden), herijken per
+hotel en elke maand hertrainen zijn getest en afgewezen (`experiments.csv`, `dispersion.csv`,
+`retraining.csv`). Elke maand hertrainen maakt de bias kleiner, maar de MAE op de validatie
 aantoonbaar groter: 5,04 tegenover 4,72 (interval van het verschil +0,09 tot +0,59).
 
 ### 6. `adr` is het geboekte tarief, ook bij een annulatie
@@ -438,7 +438,7 @@ Wat dit project niet doet, of vereenvoudigt:
   ([docs/besliscontract.md](besliscontract.md)).
 - **De euro's zijn een proxy.** Ze kloppen als de nacht op het beslismoment precies volgeboekt
   is en elke extra kamer verkocht wordt. "Volgeboekt" is achteraf gemeten, niet op het
-  beslismoment ([docs/business_aannames.md](business_aannames.md)).
+  beslismoment ([docs/business_assumptions.md](business_assumptions.md)).
 - **De capaciteit is geschat.** De dataset zegt niet hoeveel kamers er zijn. Kamers die nooit
   verkocht werden, zie je niet.
 - **De zekerheid van 0,80 is nominaal.** Gemeten komen er op 11 % (validatie) en 16 % (test) van
@@ -455,7 +455,7 @@ Wat dit project niet doet, of vereenvoudigt:
   binnen dit project niet op te lossen; een korter venster, herijken, elke maand hertrainen, weging
   met herijking en een zekerheid per hotel zijn getest en afgewezen. Het risico per hotel en per
   maand gaat er soms over de grens (Resort maart 2017: 39 %); dat bewaakt de monitoring
-  ([docs/verantwoording.md](verantwoording.md), sectie 13).
+  ([docs/justification.md](justification.md), sectie 13).
 - **Segment en agent wijzen naar het land.** Ze blijven features, want ze zijn bij het boeken
   gekend, maar zo ziet het model het land deels toch. Een eerlijke controle per land kan pas met
   een land dat bij het boeken ingevuld is.

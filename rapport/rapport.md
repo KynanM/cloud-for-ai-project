@@ -15,7 +15,7 @@ k: het grootste aantal waarvoor P(minstens k annulaties) ≥ 0,80.
 De ML-metriek uit deel 1 is de **MAE van het aantal annulaties per hotel-nacht**. De
 businessmetriek is een **europroxy** per volgeboekte nacht: een extra verkochte kamer die echt
 vrijkomt levert 0,5 × de prijs op, een doorverwezen gast kost 2 × de prijs; dat geeft de drempel
-2 / 2,5 = 0,80. De winstcurve (`resultaten/winstcurve.png`, `resultaten/audit/drempel.csv`) is
+2 / 2,5 = 0,80. De winstcurve (`results/profit_curve.png`, `results/audit/threshold.csv`) is
 vlak tussen 0,70 en 0,825: boosting haalt daar op de validatie 479 tot 494 € per volle nacht. Het
 hoogste punt, 0,725, is niet aantoonbaar beter dan 0,80 (+13,9 €, interval −34,9 tot +56,6 €), en
 onder 0,70 gaat het advies over de risicogrens van 20 %. Daarom blijft 0,80, de drempel uit deel 1.
@@ -78,7 +78,7 @@ risicogrens; boosting op 16 %.
 ## 6. Grenzen
 
 - Het label hangt aan de aankomst, niet aan elke nacht (verschil: 1,0 à 1,6 annulaties per nacht).
-  De euro's zijn een proxy (`docs/business_aannames.md`), en de capaciteit is geschat.
+  De euro's zijn een proxy (`docs/business_assumptions.md`), en de capaciteit is geschat.
 - 0,80 is nominaal: gemeten adviseert het model op 11 % (validatie) en 16 % (test) van de nachten
   te veel, City op de test op 22 %. Per hotel en maand gaat het soms ver boven de risicogrens:
   Resort in maart 2017 (39 %), City in juni en juli 2017 (30 en 45 %).

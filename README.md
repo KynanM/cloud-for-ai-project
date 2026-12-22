@@ -64,7 +64,7 @@ cd cloud-for-ai-project
 py -3.13 -m venv .venv                # of py -3.12
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m src.train
-.\.venv\Scripts\python.exe -m src.predict data/nieuwe_boekingen.csv --nacht 2017-08-15 --as-of 2017-07-16 --uitvoer advies.csv
+.\.venv\Scripts\python.exe -m src.predict data/new_bookings.csv --night 2017-08-15 --as-of 2017-07-16 --output advice.csv
 ```
 
 **macOS en Linux**
@@ -75,7 +75,7 @@ cd cloud-for-ai-project
 python3.13 -m venv .venv                # of python3.12
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m src.train
-.venv/bin/python -m src.predict data/nieuwe_boekingen.csv --nacht 2017-08-15 --as-of 2017-07-16 --uitvoer advies.csv
+.venv/bin/python -m src.predict data/new_bookings.csv --night 2017-08-15 --as-of 2017-07-16 --output advice.csv
 ```
 
 Wat de drie stappen doen:
@@ -91,28 +91,28 @@ Wat de drie stappen doen:
 
 ## Zo herken je dat het werkt
 
-Na het trainen staan er drie bestanden in `models/`: `model.joblib`, `advies.json` en
+Na het trainen staan er drie bestanden in `models/`: `model.joblib`, `advice.json` en
 `manifest.json`. Het voorspellen eindigt met:
 
 ```text
-Advies voor de nacht van 15-08-2017 (zekerheid 80%):
-  City Hotel     62 boekingen, verwacht 8.4 annulaties: overboek 3 kamer(s)
-  Resort Hotel   14 boekingen, verwacht 1.1 annulaties: overboek 0 kamer(s)
+Advice for the night of 15-08-2017 (confidence 80%):
+  City Hotel     62 bookings, 8.4 cancellations expected: overbook 3 room(s)
+  Resort Hotel   14 bookings, 1.1 cancellations expected: overbook 0 room(s)
 ```
 
-Het advies staat ook in `advies.csv`. Een regel `WARNING ... agent = 229.0` is een waarschuwing,
+Het advies staat ook in `advice.csv`. Een regel `WARNING ... agent = 229.0` is een waarschuwing,
 geen fout: één boeking komt van een agent die het model nooit zag.
 
 De tests draai je **na** het trainen. Zonder getraind model slaan de tests die een model nodig
 hebben over (*skipped*):
 
 ```bash
-.venv/bin/python -m pytest -m "not deel3"
+.venv/bin/python -m pytest -m "not part3"
 ```
 
 Dat zijn de tests van deel 2. De tests van deel 3 (API, MLflow, monitoring) hebben de dev-lock
 nodig; daarmee draait `pytest` zonder `-m` alles. Voor een snelle controle (±10 s, zonder
-training, MLflow, API en opdrachtregel): `pytest -m "not traag"`.
+training, MLflow, API en opdrachtregel): `pytest -m "not slow"`.
 
 ## Waar staat wat?
 
@@ -125,8 +125,8 @@ Om deel 2 te begrijpen, lees je eerst deze bestanden, in deze volgorde:
 | `src/schema.py` | de controle van de invoer met Pandera: kolommen, types en grenzen |
 | `src/train.py` | de split in de tijd, de modellen, de poorten, en het model wegschrijven |
 | `src/evaluate.py` | de drie modellen naast elkaar op de validatie en de test |
-| `src/predict.py` | `voer_job_uit()`: van een CSV met boekingen naar het advies k |
-| `src/nachten.py` | van kansen per boeking naar het advies k per hotel-nacht |
+| `src/predict.py` | `run_job()`: van een CSV met boekingen naar het advies k |
+| `src/nights.py` | van kansen per boeking naar het advies k per hotel-nacht |
 | `configs/default.yaml` | alle instellingen: features, split, model, advies. Geen code |
 
 Welke modules in `src/` bij deel 2 horen, en welke bij het onderzoek of bij deel 3:
@@ -137,11 +137,11 @@ Verder lezen:
 | Ik wil ... | Document |
 |---|---|
 | zien hoe de onderdelen samenwerken | [docs/architectuur.md](docs/architectuur.md) |
-| een CSV of de API gebruiken, een foutmelding begrijpen | [docs/gebruik.md](docs/gebruik.md) |
+| een CSV of de API gebruiken, een foutmelding begrijpen | [docs/usage.md](docs/usage.md) |
 | testen, trainen, het onderzoek opnieuw draaien | [docs/ontwikkelen.md](docs/ontwikkelen.md) |
 | deployen op Render, Docker, compose | [docs/deployment.md](docs/deployment.md) |
 | begrijpen waarom het model zo werkt, met alle resultaten | [docs/model.md](docs/model.md) |
-| elke keuze met haar opties en cijfers | [docs/verantwoording.md](docs/verantwoording.md) |
+| elke keuze met haar opties en cijfers | [docs/justification.md](docs/justification.md) |
 | de rapporten | [rapport/rapport.md](rapport/rapport.md) (deel 2), [rapport/rapport_deel3.md](rapport/rapport_deel3.md) (deel 3) |
 
 ## Deel 3 (in uitvoering)
@@ -164,11 +164,11 @@ terminal; `Ctrl+C` stopt het.
 ## Belangrijkste beperkingen
 
 - **De euro's zijn een proxy.** Ze kloppen als de nacht op het beslismoment precies volgeboekt is
-  en elke extra kamer verkocht wordt ([docs/business_aannames.md](docs/business_aannames.md)).
+  en elke extra kamer verkocht wordt ([docs/business_assumptions.md](docs/business_assumptions.md)).
 - **Het land staat uit**, omdat het waarschijnlijk pas na het beslismoment ingevuld is. Segment en
   agent wijzen er deels toch naar.
 - **Het risico per hotel en per maand** gaat soms over de grens van 20 %. Dat bewaakt de
-  monitoring ([docs/gebruik.md](docs/gebruik.md#monitoring)).
+  monitoring ([docs/usage.md](docs/usage.md#monitoring)).
 
 De volledige lijst: [docs/model.md](docs/model.md#grenzen).
 

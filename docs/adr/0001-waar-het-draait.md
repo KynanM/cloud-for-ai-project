@@ -27,10 +27,10 @@ een batchjob, of een service die altijd draait?
 2. **De publieke URL op een Hugging Face Space** (Docker SDK, gratis, de weg van les 9): hetzelfde
    image als lokaal, gedeployed door GitHub Actions na een groene CI (taak 5.10). Een proces op de
    desktop kan de eis "publiek bereikbaar, zonder installatie, tot na het mondeling" niet waarmaken.
-3. **Vorm:** een API die het model geladen houdt (`POST /advies`, batch per nacht). Daarnaast
-   dezelfde code als dagelijkse batchjob (`docker compose --profile job run --rm advies-job ...`),
+3. **Vorm:** een API die het model geladen houdt (`POST /advice`, batch per nacht). Daarnaast
+   dezelfde code als dagelijkse batchjob (`docker compose --profile job run --rm advice-job ...`),
    voor wie het advies elke ochtend klaar wil hebben zonder een service te laten draaien. De
-   keuze tussen beide is gemeten in taak 5.5 (`resultaten/serving/vergelijking.csv`).
+   keuze tussen beide is gemeten in taak 5.5 (`results/serving/comparison.csv`).
 
 ## Gevolgen
 
