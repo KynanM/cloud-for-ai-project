@@ -1,6 +1,6 @@
 """Loadtest van de API (taak 5.5): wat gebeurt er als het druk wordt, en wat breekt eerst?
 
-python -m benchmarks.belasting --url http://127.0.0.1:7860 --variant "B api x1"
+python -m benchmarks.belasting --url http://127.0.0.1:8000 --variant "B api x1"
 
 Een eigen open-model-generator met asyncio en httpx [eigen aanvulling: zelfde idee als k6
 `ramping-arrival-rate`, zonder extra programma]: verzoeken vertrekken op een vast ritme, ook als de
@@ -87,7 +87,7 @@ async def trap(url: str, inhoud: bytes, rps: float, duur_s: float, timeout: floa
 def main(argv: list[str]) -> None:
     """python -m benchmarks.belasting: een loadtest in trappen tegen POST /advies."""
     parser = argparse.ArgumentParser(description="Loadtest van POST /advies.")
-    parser.add_argument("--url", default="http://127.0.0.1:7860")
+    parser.add_argument("--url", default="http://127.0.0.1:8000")
     parser.add_argument("--variant", required=True)
     parser.add_argument("--trappen", default="1,2,5,10,20,40")
     parser.add_argument("--duur", type=float, default=20.0, help="seconden per trap")

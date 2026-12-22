@@ -13,9 +13,9 @@ dit kosten bij honderd keer meer verkeer?" Berekening: `python -m benchmarks.kos
 | elektriciteit | **aangenomen** | 0,30 € per kWh |
 | Cloud Run, request-based, tier 1 | **prijslijst** (cloud.google.com/run/pricing, 19-11-2026) | $0,000024 per vCPU-s, $0,0000025 per GiB-s, $0,40 per miljoen verzoeken; gratis per maand 180 000 vCPU-s, 360 000 GiB-s, 2 miljoen verzoeken |
 
-| Scenario | Verzoeken per dag | Lokaal, € per maand | Cloud Run, € per maand (zonder / met gratis tier) | Hugging Face Space |
+| Scenario | Verzoeken per dag | Lokaal, € per maand | Cloud Run, € per maand (zonder / met gratis tier) | Render (gratis instance) |
 |---|---|---|---|---|
-| vandaag (één batch per dag, beide hotels) | 1 | 0,04 | 0,00006 / 0 | 0 € (gratis CPU) |
+| vandaag (één batch per dag, beide hotels) | 1 | 0,04 | 0,00006 / 0 | 0 € |
 | **100× meer verkeer** | 100 | 0,04 | 0,006 / 0 | 0 € |
 | breekpunt van één container (0,5 vCPU) | ~176 000 | 0,51 | 10,9 / 5,3 | — |
 

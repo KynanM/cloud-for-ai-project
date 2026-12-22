@@ -1,7 +1,7 @@
 """De softwaremetriek meten: latency over het hele pad, met herhalingen. Zie docs/softwaremetric.md.
 
 python -m benchmarks.bench --doelen kern,cli --modellen boosting
-python -m benchmarks.bench --doelen http --url http://127.0.0.1:7860 --workloads normaal
+python -m benchmarks.bench --doelen http --url http://127.0.0.1:8000 --workloads normaal
 python -m benchmarks.bench --samenvatting          # alleen summary.csv opnieuw berekenen
 
 Doelen:
@@ -352,7 +352,7 @@ def lees_argumenten(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--workloads", default="smoke,normaal,kort_verblijf,lang_verblijf,schaal_10k"
     )
-    parser.add_argument("--url", default="http://127.0.0.1:7860")
+    parser.add_argument("--url", default="http://127.0.0.1:8000")
     parser.add_argument("--sessie", default=datetime.now(UTC).strftime("%Y%m%dT%H%M%S"))
     parser.add_argument("--cpus", help="voor http: de limiet van de container, voor de ruwe rij")
     parser.add_argument("--geheugen", help="voor http: de limiet van de container")

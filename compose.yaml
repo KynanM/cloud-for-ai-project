@@ -7,9 +7,9 @@ services:
     build: .
     image: overboeking:lokaal
     expose:
-      - "7860"
+      - "8000"
     ports:
-      - "127.0.0.1::7860"
+      - "127.0.0.1::8000"
     environment:
       - OVERBOEKING_LOGFORMAAT=json
     volumes:

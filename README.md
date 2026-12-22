@@ -139,14 +139,12 @@ Verder lezen:
 | zien hoe de onderdelen samenwerken | [docs/architectuur.md](docs/architectuur.md) |
 | een CSV of de API gebruiken, een foutmelding begrijpen | [docs/gebruik.md](docs/gebruik.md) |
 | testen, trainen, het onderzoek opnieuw draaien | [docs/ontwikkelen.md](docs/ontwikkelen.md) |
-| publiceren, Docker, compose, de Space | [docs/deployment.md](docs/deployment.md) |
+| deployen op Render, Docker, compose | [docs/deployment.md](docs/deployment.md) |
 | begrijpen waarom het model zo werkt, met alle resultaten | [docs/model.md](docs/model.md) |
 | elke keuze met haar opties en cijfers | [docs/verantwoording.md](docs/verantwoording.md) |
 | de rapporten | [rapport/rapport.md](rapport/rapport.md) (deel 2), [rapport/rapport_deel3.md](rapport/rapport_deel3.md) (deel 3) |
 
 ## Deel 3 (in uitvoering)
-
-[![docker](https://github.com/KynanM/cloud-for-ai-project/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/KynanM/cloud-for-ai-project/actions/workflows/docker.yml)
 
 Deel 3 zet het model achter een webservice (`src/serving/api.py`) in een container.
 Eén advies duurt in de container **183 ms** (p95).
@@ -156,11 +154,11 @@ Eén advies duurt in de container **183 ms** (p95).
 Hetzelfde advies via HTTP. Op Windows met `.\.venv\Scripts\python.exe`:
 
 ```bash
-.venv/bin/python -m uvicorn src.serving.api:app --port 7860
+.venv/bin/python -m uvicorn src.serving.api:app --port 8000
 ```
 
-Open daarna <http://127.0.0.1:7860/docs> om een verzoek te proberen, of
-<http://127.0.0.1:7860/health> om te zien welk model draait. Het programma blijft draaien in de
+Open daarna <http://127.0.0.1:8000/docs> om een verzoek te proberen, of
+<http://127.0.0.1:8000/health> om te zien welk model draait. Het programma blijft draaien in de
 terminal; `Ctrl+C` stopt het.
 
 ## Belangrijkste beperkingen

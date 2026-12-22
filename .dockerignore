@@ -16,7 +16,6 @@ tests/
 benchmarks/
 invoer/
 uitvoer/
-space/
-data/
-models/*
-!models/actief/
+data/*
+!data/hotel_bookings.csv
+models/

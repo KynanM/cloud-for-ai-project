@@ -480,7 +480,7 @@ en de drempel uit de kosten afgeleid, niet uit de curve.
 | | |
 |---|---|
 | Opties (les 06 p. 18) | eigen desktop (on-premises) · cloud · op het toestel; en: een batchjob per ochtend · een service die altijd draait · model laden per verzoek |
-| Keuze | **lokaal** (docker compose: API, MLflow, batchjob, nginx) voor ontwikkelen, meten en monitoren; **Hugging Face Space** voor de publieke URL; de API als service met het model geladen, de batchjob als alternatief voor een geplande taak |
+| Keuze | **lokaal** (docker compose: API, MLflow, batchjob, nginx) voor ontwikkelen, meten en monitoren; **Render** voor de publieke URL (sinds les 9, zie [defense.md](defense.md)); de API als service met het model geladen, de batchjob als alternatief voor een geplande taak |
 | Gemeten (taak 5.5) | batchjob met een vers container: 3,9 s per advies (tien geslaagde runs, `batchjob.csv`); service: p50 70 ms. Model laden per verzoek, online per boeking: 55 s per nacht. Eén container (0,5 vCPU) houdt 2 verzoeken/s, twee of vier achter nginx 8/s; eerst breekt de latency (`belasting.csv`) |
 | Waarom | de desktop geeft vaste infrastructuur voor de metingen; een publieke URL kan hij niet waarmaken. Vandaag is het één verzoek per dag; 100× meer verkeer ligt duizenden keren onder het breekpunt van één container |
 | Bewijs | [adr/0001-waar-het-draait.md](adr/0001-waar-het-draait.md), [architectuur.md](architectuur.md), `resultaten/serving/vergelijking.csv` |

@@ -1,7 +1,7 @@
 """Het model achter een endpoint (deel 3). Batch: één verzoek met alle boekingen van een nacht.
 
-uvicorn src.serving.api:app --host 0.0.0.0 --port 7860
-docker run -p 7860:7860 overboeking
+uvicorn src.serving.api:app --host 0.0.0.0 --port 8000
+docker run -p 8000:8000 overboeking
 
 POST /advies   alle actieve boekingen van één adviesnacht → advies k per hotel
 POST /kansen   kans per boeking (zonder advies), voor wie de kansen zelf wil gebruiken
@@ -222,12 +222,13 @@ async def onverwacht(request: Request, fout: Exception):
 
 @app.get("/health")
 def health() -> dict:
-    """Welk model draait: run, commit, model en zekerheid."""
+    """Which version runs: commit, training run, model and required certainty."""
     m = toestand.manifest
+    # Render sets RENDER_GIT_COMMIT; the build has no .git, so the manifest does not know the commit
     return {
         "status": "ok",
         "run_id": m["run_id"],
-        "commit": m["commit"],
+        "commit": os.environ.get("RENDER_GIT_COMMIT", m["commit"]),
         "model": m["model"],
         "zekerheid": toestand.cfg["advies"]["zekerheid"],
     }

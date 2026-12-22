@@ -12,7 +12,7 @@ python -m pip install --require-hashes -r requirements-dev.lock
 |---|---|---|
 | `requirements.txt` | deel 2: trainen, evalueren, voorspellen en de tests van deel 2 (`-r requirements-api.txt` + Matplotlib, pytest) | de lector: `pip install -r requirements.txt` |
 | `requirements-api.txt` | de webservice: wat `src.serving.api` en `src.predict` nodig hebben, zonder Matplotlib | de bron van `requirements.lock` |
-| `requirements.lock` | `requirements-api.txt` met alle onrechtstreekse pakketten, versies en hashes | het image (en de Space) |
+| `requirements.lock` | `requirements-api.txt` met alle onrechtstreekse pakketten, versies en hashes | het image  |
 | `requirements-dev.txt` | `-r requirements.txt` + MLflow, httpx, ruff, pytest-cov, het notebook | ontwikkelen |
 | `requirements-dev.lock` | `requirements-dev.txt`, exact en met hashes | de CI, de README |
 
@@ -164,8 +164,6 @@ Bij elke push (`.github/workflows/ci.yml`):
 4. `pytest`;
 5. de werklasten `smoke` en `normaal`, en de performancegate (`benchmarks.gate`).
 
-Apart, in `.github/workflows/docker.yml` (deel 3): het image bouwen (kleiner dan 1 GB), starten,
-`/health` en een 422 op een leeg verzoek. Zo wordt de badge `ci` van deel 2 niet rood door de
-container; de README toont een tweede badge `docker` onder "Deel 3".
-
-Na een groene `ci` op `main` start `deploy.yml` (zie [deployment.md](deployment.md)).
+De tweede job, `image`, bouwt het Docker-image (kleiner dan 1 GB), start het, en controleert
+`/health` en een 422 op een leeg verzoek. Zijn beide jobs groen op `main`, dan deployt Render
+(zie [deployment.md](deployment.md)).

@@ -53,7 +53,7 @@ Een vers Python-proces is geen koude start van een container. Beide worden apart
 | Metriek | Grens | Waarom |
 |---|---|---|
 | **p95-latency, normale workload** | **≤ 1 000 ms** | De revenue manager vraagt het advies op en wacht op het antwoord: een mens in de lus, AI-assistentie (les 06 p. 24). Rond één seconde blijft een interactie vloeiend [NIET IN DE CURSUS, eigen aanvulling: vuistregel uit de usability-literatuur]. Het percentiel in plaats van het gemiddelde: één trage aanvraag op twintig is wat de gebruiker onthoudt |
-| koude start | ≤ 60 s | Het getal uit deel 1, nu toegepast waar het werkelijk bindt: een herstarte container of een slapende Space |
+| koude start | ≤ 60 s | Het getal uit deel 1, nu toegepast waar het werkelijk bindt: een herstarte container of een slapende dienst op Render |
 | 5xx-aandeel onder belasting | 0 % | Opdracht deel 3: een fout geeft een nette melding, geen crash |
 | ongeldige uitvoer | 0 | Elk advies valideert tegen `schema.ADVIES` |
 | piek-RSS, normale workload | ≤ 1 024 MB | De referentie-infrastructuur. Geheugen is het eerste dat breekt bij grotere batches |
@@ -75,7 +75,7 @@ haalt (complexiteitsladder, `resultaten/audit/complexiteit.csv`).
 | Machine | de desktop in `resultaten/software/raw_runs.csv` (kolommen `platform`, `cpu_model`) |
 | Zonder container | lokaal met dezelfde threadlimieten, voor `kern` en `cli` zolang Docker niet gebruikt wordt; staat in elke ruwe rij |
 
-De gratis Hugging Face CPU-Space (deel 3) wordt bij het aanmaken nagekeken en hier genoteerd.
+De gratis instance op Render (0,1 CPU, 512 MB) wordt na de eerste deploy gemeten en hier genoteerd.
 
 ## Workloads
 
@@ -218,12 +218,11 @@ duizenden keren onder het breekpunt.
 
 ### Nog te meten
 
-- de publieke URL (Hugging Face Space): taak 5.10, wacht op een Space en een `HF_TOKEN`
+- de publieke URL op Render: latency en koude start, na de eerste deploy
 
 ## Beperkingen
 
 - De metingen draaien op één desktop; een andere machine geeft andere getallen. Daarom staan
   platform, processor, threads en limieten in elke ruwe rij.
-- `kern` en `cli` meten niet de netwerklatency van een publieke host; die meet taak 5.10 op de
-  Hugging Face Space.
+- `kern` en `cli` meten niet de netwerklatency van een publieke host; die wordt op Render gemeten.
 - Gedeelde CI-runners zijn rumoerig; de CI-poort is daarom relatief én absoluut (`ci` in de config).

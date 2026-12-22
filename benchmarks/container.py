@@ -41,7 +41,7 @@ def start(image: str, cpus: str, geheugen: str, threads: str, naam: str) -> None
     """Start een API-container met CPU-, geheugen- en threadlimiet."""
     docker("rm", "-f", naam, check=False)
     docker(
-        "run", "-d", "--name", naam, "-p", f"127.0.0.1:{POORT}:7860",
+        "run", "-d", "--name", naam, "-p", f"127.0.0.1:{POORT}:8000",
         f"--cpus={cpus}", f"--memory={geheugen}", f"--memory-swap={geheugen}",
         "-e", f"OMP_NUM_THREADS={threads}", "-e", f"OPENBLAS_NUM_THREADS={threads}",
         "-e", f"MKL_NUM_THREADS={threads}", image,

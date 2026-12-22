@@ -1,6 +1,6 @@
 # ADR 0001: waar het draait
 
-**Status:** aangenomen, 19-11-2026. **Context:** deel 3 (deployment), les 06 p. 18–19.
+**Status:** punt 2 (Hugging Face) is op 22-12-2026 vervangen door Render, zie [defense.md](../defense.md). Rest aangenomen, 19-11-2026. **Context:** deel 3 (deployment), les 06 p. 18–19.
 
 ## Vraag
 
