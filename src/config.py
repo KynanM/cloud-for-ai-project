@@ -1,6 +1,5 @@
 """Read the configuration. No paths or parameters are hardcoded in the rest of the code."""
 
-import os
 from pathlib import Path
 
 import yaml
@@ -16,14 +15,6 @@ def load_config(path: str | Path = PROJECT / "configs" / "default.yaml") -> dict
     cfg["model"]["path"] = PROJECT / cfg["model"]["path"]
     cfg["model"]["advice_path"] = PROJECT / cfg["model"]["advice_path"]
     cfg["model"]["manifest_path"] = PROJECT / cfg["model"]["manifest_path"]
-    # The published model (python -m src.serving.publish): OVERBOOKING_MODEL_DIR points to the
-    # folder with model, advice settings and manifest. Holds for the API and for the command line.
-    model_dir = os.environ.get("OVERBOOKING_MODEL_DIR")
-    if model_dir:
-        folder = Path(model_dir) if Path(model_dir).is_absolute() else PROJECT / model_dir
-        cfg["model"]["path"] = folder / "model.joblib"
-        cfg["model"]["advice_path"] = folder / "advice.json"
-        cfg["model"]["manifest_path"] = folder / "manifest.json"
     cfg["results"] = PROJECT / cfg["results"]
     cfg["logs"] = PROJECT / cfg["logs"]
     return cfg

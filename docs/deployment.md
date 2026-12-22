@@ -28,52 +28,17 @@ both are green. `GET /health` shows the commit that is live. To roll back: *Even
 A free instance sleeps after 15 minutes without traffic and loses its disk at every deploy, restart
 and sleep. The first request after that takes about a minute.
 
-## Drie verschillende stappen
-
-| Stap | Opdracht | Resultaat |
-|---|---|---|
-| **trainen** | `python -m src.train` | `models/model.joblib`, `advice.json`, `manifest.json`, alleen als alle poorten gehaald zijn |
-| **publiceren** | `python -m src.serving.publish` | een nieuwe versie in de MLflow-registry; als de poorten gehaald zijn de alias `champion` erop, en de kampioen gekopieerd naar `models/active/` |
-| **starten** | `uvicorn`, Docker of compose | een API die `models/` laadt |
-
-`models/` is het laatst getrainde model. `models/active/` is het gepubliceerde. Beide
-worden niet gecommit. Het image gebruikt geen van beide: het traint zelf, tijdens de build.
-
-## Publiceren en terugdraaien
+## Train and compare locally
 
 ```bash
-python -m src.serving.publish
+python -m src.train              # models/, only if every gate passes
+python -m src.serving.registry   # one MLflow run per model, the chosen one in the registry
+mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
 
-```bash
-python -m src.serving.publish --items
-```
-
-```bash
-python -m src.serving.publish --version 3
-```
-
-De eerste registreert en publiceert, de tweede toont alle versies met hun poorten, de derde zet
-de alias terug naar versie 3 en exporteert die (rollback).
-
-**Wat de export garandeert.** Het model wordt eerst volledig naar `models/active.tmp/` gekopieerd
-en gecontroleerd. Een download die halverwege stopt, laat de vorige versie dus staan. Daarna volgen
-twee hernoemingen (`active` → `active.old`, `active.tmp` → `active`). Stopt het proces precies
-daartussen, dan ontbreekt `models/active/` even en staat de vorige versie in `models/active.old/`.
-
-### Waar MLflow zijn gegevens bewaart
-
-Drie plaatsen, die niets met elkaar delen:
-
-| Waar | Opslag | Ingesteld door |
-|---|---|---|
-| lokaal | `mlflow.db` (SQLite) in de projectmap, artefacten in `mlartifacts/` | standaard in `src/serving/tracking.py` |
-| CI | `file:./mlruns` | `MLFLOW_TRACKING_URI` in `ci.yml` |
-| compose | een MLflow-server op <http://127.0.0.1:5000>, met een eigen volume | `compose.yaml` |
-
-`src.serving.publish` gebruikt de lokale SQLite, tenzij je `MLFLOW_TRACKING_URI` zet. Wil je de
-compose-server gebruiken, test dan eerst dat registreren, terugvinden en exporteren werken: de
-artefactopslag van de server moet ook bereikbaar zijn, niet alleen de URL.
+`models/`, `mlflow.db` and `mlruns/` are not committed. The image uses none of them: it trains
+during its own build. To move the alias `champion` back to an older version, open *Models* in the
+MLflow interface. That changes nothing on Render: there you use *Events → Rollback*.
 
 ## Docker
 
@@ -93,13 +58,13 @@ Het heeft geen MLflow en geen internet nodig.
 [softwaremetric.md](softwaremetric.md); niet gebruiken om uit te rollen. Bouwen vanuit de
 projectmap: `docker build -f benchmarks/Dockerfile.single -t overbooking:single .`
 
-## Compose: API, MLflow, batchjob, schalen
+## Compose: API, batchjob, schalen
 
 ```bash
 docker compose up -d
 ```
 
-start de API (0,5 vCPU, 512 MB) en de MLflow-server. De API krijgt een **willekeurige vrije poort**
+start de API (0,5 vCPU, 512 MB). De API krijgt een **willekeurige vrije poort**
 op je machine (`127.0.0.1::8000` in `compose.yaml`), dus niet per se 8000. Vraag ze op:
 
 ```bash
@@ -115,7 +80,7 @@ docker compose --profile job run --rm advice-job input_data/today.csv --output o
 Vier API-containers achter nginx, op poort 8080:
 
 ```bash
-docker compose --profile schaal up -d --scale api=4
+docker compose --profile scale up -d --scale api=4
 ```
 
 De API-logs komen in `logs/api.log`; controleer ze met `python -m src.serving.monitoring check`

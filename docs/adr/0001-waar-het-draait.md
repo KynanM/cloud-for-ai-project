@@ -21,7 +21,7 @@ een batchjob, of een service die altijd draait?
 ## Besluit
 
 1. **Lokaal (on-premises) voor alles wat gemeten en gecontroleerd moet worden:** training,
-   MLflow, de benchmarks, de compose-stack (`compose.yaml`: API, MLflow, batchjob, nginx), de
+   MLflow, de benchmarks, de compose-stack (`compose.yaml`: API, batchjob, nginx), de
    monitoring en de replay. Vaste infrastructuur is precies wat de softwaremetriek nodig heeft
    (les 06 p. 23, stap 1). Keuze van de student.
 2. **De publieke URL op een Hugging Face Space** (Docker SDK, gratis, de weg van les 9): hetzelfde

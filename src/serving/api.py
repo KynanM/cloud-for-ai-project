@@ -110,11 +110,9 @@ state = State()
 
 
 def load(config_path=None) -> None:
-    """Load config, manifest, model and advice. OVERBOOKING_MODEL_DIR points to the published model
-    (models/active/, `python -m src.serving.publish`); without it: the paths from the config.
-    """
+    """Load config, manifest, model and advice, from the paths in the config."""
     path = config_path or os.environ.get("OVERBOOKING_CONFIG", PROJECT / "configs" / "default.yaml")
-    cfg = load_config(path)  # with OVERBOOKING_MODEL_DIR: the published model
+    cfg = load_config(path)
     set_up_logging(cfg, "api")
     manifest = check(cfg)
     if manifest.get("gates_skipped"):

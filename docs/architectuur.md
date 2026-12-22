@@ -110,7 +110,7 @@ src/serving/           serving en opereren (deel 3)
   manifest.py          model, advies, config en data aan één run binden
   timing.py            tijd per fase en geheugenpiek van een adviesjob
   monitoring.py        drift per verzoek, risico na de nacht, alarmen
-  publish.py         MLflow-registry, alias champion, export naar models/active/
+  registry.py        MLflow: één run per model, het gekozen model als versie met alias champion
   tracking.py          experimenten in MLflow, met verplichte beslisregel
   release.py          wat src.train voor deel 3 voorbereidt: softwarepoort en manifest
 ```
@@ -164,14 +164,14 @@ flowchart LR
     API["api ×N<br/>FastAPI, 0,5 vCPU / 512 MB<br/>POST /advice"]
     JOB["advies-job<br/>python -m src.predict<br/>(profiel job)"]
     NGINX["nginx<br/>(profiel schaal)"]
-    MLF["MLflow<br/>experimenten + registry"]
+    MLF["MLflow (lokaal)<br/>experimenten + registry"]
     LOGS[("logs/api.log<br/>JSON per verzoek")]
     MON["src.serving.monitoring<br/>drift, risico, alerts"]
   end
 
   subgraph BOUW["Bouwen en publiceren"]
     TRAIN["src.train<br/>poorten: ML, beleid, software"]
-    PUB["src.serving.publish<br/>alias champion → models/active"]
+    PUB["src.serving.registry<br/>één run per model, alias champion"]
     CI["GitHub Actions<br/>ruff, pytest, perfpoort, docker"]
   end
 
@@ -184,7 +184,6 @@ flowchart LR
   API --> LOGS --> MON
   TRAIN --> MLF
   TRAIN --> PUB --> MLF
-  PUB -->|models/active| API
   CI -->|na groene checks| RENDER
   EXPORT -.->|HTTPS| RENDER
 ```
@@ -200,7 +199,7 @@ de API lokaal op 0,5 vCPU / 512 MB, de kleinste combinatie die de grens haalt.
 | API | `src/serving/api.py` | `uvicorn`, in het image (`Dockerfile`) | `tests/test_api.py`, `error_behaviour.csv` |
 | Batchjob | `src/predict.py` | `docker compose --profile job run --rm advice-job <csv> --night ... --as-of ... --output output/advice.csv` | `results/serving/batchjob.csv` |
 | Schalen | `infra/nginx.conf` | `docker compose --profile scale up -d --scale api=4` | `results/serving/load.csv` |
-| Experimenten en registry | `src/serving/tracking.py`, `src/serving/publish.py` | MLflow (sqlite lokaal, of de compose-service) | `results/runs.csv` |
+| Experimenten en registry | `src/serving/tracking.py`, `src/serving/registry.py` | MLflow (sqlite lokaal) | `results/runs.csv` |
 | Releasepoorten | `src/gates.py` | in `src.train`, vóór het wegschrijven | `models/manifest.json`, `tests/test_gates.py` |
 | Monitoring | `src/serving/monitoring.py` | na de dagelijkse batch: `python -m src.serving.monitoring check` | `tests/test_monitoring.py`, `results/monitoring/` |
 | CI en deploy | `.github/workflows/ci.yml` | GitHub Actions, daarna Render | — |
@@ -211,5 +210,5 @@ De dagelijkse batch en de controle kunnen met de Windows-taakplanner. Dit comman
 aan; het is bewust niet uitgevoerd, omdat het een blijvende instelling op de machine wijzigt:
 
 ```powershell
-schtasks /Create /TN "Overboeking advies" /SC DAILY /ST 06:00 /TR "cmd /c cd /d C:\pad\naar\cloud-for-ai-project && docker compose --profile job run --rm advice-job input_data/today.csv --output output/advice.csv && .venv\Scripts\python.exe -m src.serving.monitoring controleer"
+schtasks /Create /TN "Overboeking advies" /SC DAILY /ST 06:00 /TR "cmd /c cd /d C:\pad\naar\cloud-for-ai-project && docker compose --profile job run --rm advice-job input_data/today.csv --output output/advice.csv && .venv\Scripts\python.exe -m src.serving.monitoring check"
 ```

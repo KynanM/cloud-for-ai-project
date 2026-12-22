@@ -97,6 +97,21 @@ one function, so they always give the same advice.
 - **What I would do differently now:** *to fill in*
 - **Where:** `report()` and `drift_thresholds()` in `src/serving/monitoring.py`
 
+## MLflow compares the models and keeps the chosen one
+
+- **What:** `python -m src.serving.registry` makes one MLflow run per model (rule of thumb, logistic
+  regression, boosting) with settings, MAE, AUC and commit. The chosen model becomes a new version in
+  the registry. If all gates passed, that version gets the alias `champion`.
+- **Why:** you see the three models side by side, and each version points to the code that made it.
+  I also need MLflow for Deep Learning, so I use its standard functions.
+- **Alternative:** my own publishing layer, as I had before. It copied files that MLflow can store
+  itself, and MLflow could not load the result. This module replaces it, together with the MLflow
+  server in `compose.yaml` and the setting `OVERBOOKING_MODEL_DIR`.
+- **Price:** the registry is on my computer. The model on Render is a retraining of the same code, so
+  the commit is the link between the two.
+- **What I would do differently now:** *to fill in*
+- **Where:** `src/serving/registry.py`, tested in `tests/test_registry.py`
+
 ## Python 3.13 instead of 3.12
 
 The lessons use `python:3.12-slim`. My lockfiles, CI and image all use 3.13, so the versions I test

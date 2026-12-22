@@ -22,10 +22,6 @@ python -m src.predict data/new_bookings.csv --night 2017-08-15 --as-of 2017-07-1
 Het CSV-bestand bevat de boekingen die op het beslismoment nog actief zijn, met de kolommen van de
 export (zie [inputcontract.md](inputcontract.md)). Een geldig voorbeeld: `data/new_bookings.csv`.
 
-Staat de omgevingsvariabele `OVERBOOKING_MODEL_DIR`, dan laadt ook de opdrachtregel model, advies en
-manifest uit die map in plaats van uit `models/`; de eerste logregel zegt dan welke map. Uitzetten:
-`Remove-Item Env:OVERBOOKING_MODEL_DIR` (PowerShell) of `unset OVERBOOKING_MODEL_DIR` (bash).
-
 ## Wat betekenen de woorden?
 
 | Woord | Betekenis |
@@ -91,7 +87,7 @@ De API heeft geen MLflow-server en geen internet nodig: alleen de drie modelbest
 
 | Melding | Betekenis | Wat je doet |
 |---|---|---|
-| `No manifest in ... Train again with python -m src.train.` | er staat nog geen complete modelset op de verwachte plek | train eerst; bij `OVERBOOKING_MODEL_DIR`: kijk of die naar de juiste map wijst |
+| `No manifest in ... Train again with python -m src.train.` | er staat nog geen complete modelset op de verwachte plek | train eerst |
 | `Model, advice and config do not belong together: ...` | de bestanden komen niet uit dezelfde training, of de config is sindsdien veranderd | train opnieuw met de bedoelde config. Schakel de controle niet uit |
 | `Not saved. Failed gate(s): ...` (bij trainen) | het model haalt een kwaliteits- of snelheidsvoorwaarde niet | lees welke poort; `--without-gates` is alleen voor benchmarks |
 | `... does not match the schema:` met een regel per controle | de invoer heeft een fout type, bereik of waarde | verbeter de kolommen die genoemd worden |
@@ -117,7 +113,6 @@ een variabele in je terminal of in Docker.
 | Variabele | Waarvoor | Standaard |
 |---|---|---|
 | `OVERBOOKING_CONFIG` | een andere config voor de API (de CLI gebruikt `--config`) | `configs/default.yaml` |
-| `OVERBOOKING_MODEL_DIR` | een andere map met model, advies en manifest | de paden uit de config |
 | `OVERBOOKING_LOG_FORMAT` | `json` of `text` | `text`; het image zet `json` |
 | `MLFLOW_TRACKING_URI` | waar experimenten en modelversies bewaard worden | `mlflow.db` (SQLite) in de projectmap |
 | `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` | aantal rekenthreads | het image zet `1` |

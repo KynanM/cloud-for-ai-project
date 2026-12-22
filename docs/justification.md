@@ -480,7 +480,7 @@ en de drempel uit de kosten afgeleid, niet uit de curve.
 | | |
 |---|---|
 | Opties (les 06 p. 18) | eigen desktop (on-premises) · cloud · op het toestel; en: een batchjob per ochtend · een service die altijd draait · model laden per verzoek |
-| Keuze | **lokaal** (docker compose: API, MLflow, batchjob, nginx) voor ontwikkelen, meten en monitoren; **Render** voor de publieke URL (sinds les 9, zie [defense.md](defense.md)); de API als service met het model geladen, de batchjob als alternatief voor een geplande taak |
+| Keuze | **lokaal** (docker compose: API, batchjob, nginx) voor ontwikkelen, meten en monitoren; **Render** voor de publieke URL (sinds les 9, zie [defense.md](defense.md)); de API als service met het model geladen, de batchjob als alternatief voor een geplande taak |
 | Gemeten (taak 5.5) | batchjob met een vers container: 3,9 s per advies (tien geslaagde runs, `batchjob.csv`); service: p50 70 ms. Model laden per verzoek, online per boeking: 55 s per nacht. Eén container (0,5 vCPU) houdt 2 verzoeken/s, twee of vier achter nginx 8/s; eerst breekt de latency (`load.csv`) |
 | Waarom | de desktop geeft vaste infrastructuur voor de metingen; een publieke URL kan hij niet waarmaken. Vandaag is het één verzoek per dag; 100× meer verkeer ligt duizenden keren onder het breekpunt van één container |
 | Bewijs | [adr/0001-waar-het-draait.md](adr/0001-waar-het-draait.md), [architectuur.md](architectuur.md), `results/serving/comparison.csv` |
@@ -515,11 +515,11 @@ en de drempel uit de kosten afgeleid, niet uit de curve.
 | Alarmen | `python -m src.serving.monitoring check`: p95 boven de grens, 5xx, onbekende categorieën > 5 %, drift, geen verzoek in 24 uur; één alarm per soort. Demo: `results/monitoring/alerts_demo.jsonl` (drift in adr 5,2; 7,9 % onbekende agents: agents van na februari 2017, een reden om opnieuw te trainen) |
 | Bewijs | `src/serving/monitoring.py`, `tests/test_monitoring.py`, `results/monitoring/` |
 
-## 25. Publiceren en terugdraaien
+## 25. Modellen vergelijken en bewaren in MLflow
 
 | | |
 |---|---|
-| Opties | `models/` overschrijven (deel 2) · een registry met versies |
-| Keuze | **MLflow-registry**: elke training een versie met haar poorten als tags; de alias `champion` alleen als alle poorten slagen; export naar `models/active/` via een tijdelijke map en één hernoeming; rollback = de alias terugzetten |
-| Waarom | een crash halverwege liet vroeger een gemengde set achter; nu blijft de vorige versie staan (getest). De API heeft MLflow niet nodig: het image bevat de export |
-| Bewijs | `src/serving/publish.py`, `tests/test_publish.py`, `python -m src.serving.publish --items` |
+| Opties | geen registry · een eigen publicatielaag met export (vroeger) · de standaardfuncties van MLflow |
+| Keuze | **standaardfuncties van MLflow**: één run per model, het gekozen model als versie in de registry, de alias `champion` alleen als alle poorten slagen |
+| Waarom | de vergelijking uit deel 2 stond niet in MLflow, en de eigen laag deed na wat MLflow al kan. Render traint zelf tijdens de build en kan niet aan een database op mijn computer, dus de export was niet meer nodig |
+| Bewijs | `src/serving/registry.py`, `tests/test_registry.py` |
