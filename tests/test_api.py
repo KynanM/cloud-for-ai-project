@@ -20,7 +20,7 @@ from src import schema  # noqa: E402
 from src.data import load_data  # noqa: E402
 from src.predict import load_advice, load_model, run_job  # noqa: E402
 
-# Elke test hier laadt de API en start een proces: buiten de snelle set (pytest -m "not traag").
+# Elke test hier laadt de API en start een proces: buiten de snelle set (pytest -m "not slow").
 # Deel 3: buiten pytest -m "not part3"
 pytestmark = [pytest.mark.slow, pytest.mark.part3]
 

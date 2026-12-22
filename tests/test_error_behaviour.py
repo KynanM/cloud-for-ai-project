@@ -8,7 +8,7 @@ import pytest
 
 from benchmarks.bench_error_behaviour import CASES, assess, bookings, via_api, via_cli
 
-# Elke test hier start de opdrachtregel per geval: buiten de snelle set (pytest -m "not traag")
+# Elke test hier start de opdrachtregel per geval: buiten de snelle set (pytest -m "not slow")
 pytestmark = [pytest.mark.slow, pytest.mark.part3]  # deel 3: foutgedrag via de API
 pytest.importorskip("httpx")  # staat alleen in de dev-lock
 

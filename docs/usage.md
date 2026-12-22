@@ -59,7 +59,7 @@ De volledige regels: [inputcontract.md](inputcontract.md) en `src/scope.py`.
 |---|---|
 | `src.predict ... --output advice.csv` | `advice.csv`, `advice.csv.excluded.csv`, en een regel in `logs/predict.log` |
 | `src.predict ... --metrics-json m.json` | `m.json` |
-| de API | een JSON-regel per verzoek in `logs/api.log` |
+| de API | JSON in `logs/api.log` en op de console: een regel per verzoek (`"kind": "request"`) en een regel per boeking met invoer, kans, latency en modelversie (`"kind": "prediction"`) |
 
 `src.predict` verandert niets aan het model of aan `results/`.
 

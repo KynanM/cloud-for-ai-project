@@ -20,6 +20,7 @@ load, or model, advice and config do not belong together (manifest), the service
 import logging
 import os
 import time
+import uuid
 from contextlib import asynccontextmanager
 from datetime import date
 from typing import Literal
@@ -141,6 +142,11 @@ app = FastAPI(
 )
 
 
+def commit() -> str:
+    """The version of the code. Render sets RENDER_GIT_COMMIT; its build has no .git."""
+    return os.environ.get("RENDER_GIT_COMMIT", state.manifest["commit"])
+
+
 def log_request(path: str, status: int, latency_ms: float, **fields) -> None:
     """One structured line per request: the service metrics for src.serving.monitoring."""
     logger.info(
@@ -159,6 +165,33 @@ def log_request(path: str, status: int, latency_ms: float, **fields) -> None:
             }
         },
     )
+
+
+def log_predictions(
+    request_id: str, df: pd.DataFrame, predicted: np.ndarray, latency_ms: float, **fields
+) -> None:
+    """One line per booking: the full input, the probability, the latency and the model version.
+
+    Per booking and not per request: a request holds hundreds of bookings, too much for one line.
+    `latency_ms` is that of the whole request; `request_id` ties the lines to the request line.
+    """
+    for booking, probability in zip(df.to_dict(orient="records"), predicted, strict=True):
+        logger.info(
+            "prediction %.3f",
+            probability,
+            extra={
+                "fields": {
+                    "kind": "prediction",
+                    "request_id": request_id,
+                    "run_id": state.manifest["run_id"],
+                    "commit": commit(),
+                    "latency_ms": round(latency_ms, 2),
+                    "probability": round(float(probability), 6),
+                    "input": {k: None if pd.isna(v) else v for k, v in booking.items()},
+                    **fields,
+                }
+            },
+        )
 
 
 def unknown_share(df: pd.DataFrame) -> float:
@@ -225,11 +258,10 @@ async def unexpected(request: Request, error: Exception):
 def health() -> dict:
     """Which version runs: commit, training run, model and required certainty."""
     m = state.manifest
-    # Render sets RENDER_GIT_COMMIT; the build has no .git, so the manifest does not know the commit
     return {
         "status": "ok",
         "run_id": m["run_id"],
-        "commit": os.environ.get("RENDER_GIT_COMMIT", m["commit"]),
+        "commit": commit(),
         "model": m["model"],
         "confidence": state.cfg["advice"]["confidence"],
     }
@@ -262,10 +294,19 @@ def advice(request: AdviceRequest) -> dict:
     ]
     latency = (time.perf_counter() - start) * 1000
     result = timing.to_dict()
+    request_id = uuid.uuid4().hex
+    log_predictions(
+        request_id,
+        df.drop(index=df.index[job.excluded["row"]]),
+        job.probabilities,
+        latency,
+        night=request.night.isoformat(),
+    )
     log_request(
         "/advice",
         200,
         latency,
+        request_id=request_id,
         night=request.night.isoformat(),
         n_bookings=len(df),
         n_excluded=len(job.excluded),
@@ -292,6 +333,11 @@ def probabilities(request: ProbabilitiesRequest) -> dict:
     """The probability per booking that it still cancels or becomes a no-show. No advice, no scope
     check: you only get the raw probability.
     """
+    start = time.perf_counter()
     df = validate(to_df(request.bookings), schema.input_schema(state.cfg))
     p = predict_probabilities(state.model, df, state.cfg)
+    latency = (time.perf_counter() - start) * 1000
+    request_id = uuid.uuid4().hex
+    log_predictions(request_id, df, p, latency)
+    log_request("/probabilities", 200, latency, request_id=request_id, n_bookings=len(df))
     return {"run_id": state.manifest["run_id"], "probabilities": [round(float(x), 6) for x in p]}
