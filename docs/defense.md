@@ -57,6 +57,9 @@ one function, so they always give the same advice.
   and a database inside the build disappears after every build.
 - **Price:** the live model is a retraining, not the exact file I evaluated. The commit in `/health`
   shows which code trained it.
+- **Threads:** the build uses one thread, just like the running API. The first deploy on Render
+  failed on the latency gate: p95 2,675 ms with a limit of 1,000 ms (Render build log, 2026-12-22).
+  The build stage had no thread limit, so it did not measure the setup that runs live.
 - **What I would do differently now:** *to fill in*
 - **Where:** the build stage in `Dockerfile`, `health()` in `src/serving/api.py`
 
