@@ -55,6 +55,11 @@ def test_health(client):
     assert {"status", "run_id", "commit", "model"} <= set(antwoord.json())
 
 
+def test_health_shows_the_commit_from_render(client, monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abc123")
+    assert client.get("/health").json()["commit"] == "abc123"
+
+
 def test_advies_is_dat_van_de_opdrachtregel(client, boekingen, cfg):
     antwoord = client.post("/advies", json=verzoek(boekingen))
     assert antwoord.status_code == 200, antwoord.text

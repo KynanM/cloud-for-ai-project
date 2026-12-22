@@ -1,0 +1,66 @@
+# Defense: what I built and why
+
+One block per choice: what, why, the alternative, the price, what I would do differently now, and
+where it is in the code. Update this file in the same pull request as the change.
+
+## How the repository is organised
+
+It follows the structure of lesson 5: `src/`, `tests/`, `configs/`, `data/`, `README.md`.
+
+| Part | The question it answers | Belongs to |
+|---|---|---|
+| `src/*.py` | How many extra rooms may the hotel sell? | part 2, the core |
+| `src/serving/` | How does someone call it, and does it still work well? | part 3 |
+| `src/onderzoek/` | Why this model and these settings? | my own extension |
+| `benchmarks/` | How fast is it, and what breaks first? | figures for the report |
+
+**Why separate?** The API does not need the research. You can read the core without opening the
+rest, and change the research without touching the service.
+
+**One exception.** `src/train.py` uses two modules from `src/serving/`: training also measures
+latency and stores the distributions that drift is compared with later.
+
+### The path of an advice
+
+1. `src/schema.py`: is the data valid?
+2. `src/scope.py`: may this model judge these bookings?
+3. `src/kansen.py`: how likely is each booking to be cancelled?
+4. `src/nachten.py`: add up the probabilities per night and determine k.
+
+`voer_job_uit()` in `src/predict.py` runs these steps. The API and the command line both call that
+one function, so they always give the same advice.
+
+### The path of a model
+
+1. `src/data.py`: read, clean, derive the label.
+2. `src/train.py`: split in time, train, measure.
+3. `src/poorten.py`: is it better than the rule of thumb, safe enough and fast enough? If not,
+   nothing is saved.
+
+## Render, built from GitHub
+
+- **What:** Render builds the `Dockerfile` from this repository and runs it in Frankfurt.
+- **Why:** it is free, needs no credit card, and it is the route of lessons 9 and 10. Render waits
+  for the GitHub checks, so a red workflow stops a deploy.
+- **Alternatives:** Hugging Face, my plan in part 1, now asks for a paid subscription for a Docker
+  Space (lesson 9). An image from Docker Hub does not redeploy automatically on Render.
+- **Price:** a free instance sleeps after 15 minutes, and waking up takes about a minute.
+- **What I would do differently now:** *to fill in*
+- **Where:** `Dockerfile`, `.github/workflows/ci.yml`, `docs/deployment.md`
+
+## The model is trained during the Docker build
+
+- **What:** the build runs `python -m src.train`. The model is not in git.
+- **Why:** Render gets the repository but no model (lab 9, part 5). If the model misses a quality
+  gate, the build fails and the previous version stays live.
+- **Alternative:** publish through MLflow. Render cannot reach the MLflow database on my computer,
+  and a database inside the build disappears after every build.
+- **Price:** the live model is a retraining, not the exact file I evaluated. The commit in `/health`
+  shows which code trained it.
+- **What I would do differently now:** *to fill in*
+- **Where:** the build stage in `Dockerfile`, `health()` in `src/serving/api.py`
+
+## Python 3.13 instead of 3.12
+
+The lessons use `python:3.12-slim`. My lockfiles, CI and image all use 3.13, so the versions I test
+are the versions that run. Going back would mean regenerating and retesting everything for no gain.

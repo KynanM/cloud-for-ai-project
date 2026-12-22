@@ -68,7 +68,7 @@ De volledige regels: [inputcontract.md](inputcontract.md) en `src/scope.py`.
 Start de service (blijft draaien tot `Ctrl+C`):
 
 ```bash
-python -m uvicorn src.serving.api:app --port 7860
+python -m uvicorn src.serving.api:app --port 8000
 ```
 
 | Endpoint | Wat |
@@ -81,7 +81,7 @@ python -m uvicorn src.serving.api:app --port 7860
 Eén verzoek bevat alle boekingen van één nacht, voor beide hotels:
 
 ```bash
-curl -X POST http://127.0.0.1:7860/advies -H "content-type: application/json" \
+curl -X POST http://127.0.0.1:8000/advies -H "content-type: application/json" \
   -d '{"nacht": "2017-08-15", "as_of": "2017-07-16", "boekingen": [{"hotel": "City Hotel", "lead_time": 45, "arrival_date_year": 2017, "arrival_date_month": "August", "arrival_date_day_of_month": 15, "stays_in_weekend_nights": 1, "stays_in_week_nights": 2, "adults": 2, "children": 0, "babies": 0, "meal": "BB", "country": "PRT", "market_segment": "Online TA", "distribution_channel": "TA/TO", "is_repeated_guest": 0, "previous_cancellations": 0, "previous_bookings_not_canceled": 0, "reserved_room_type": "A", "deposit_type": "No Deposit", "customer_type": "Transient", "agent": 9, "adr": 120.0}]}'
 ```
 
@@ -117,11 +117,11 @@ een variabele in je terminal of in Docker.
 | Variabele | Waarvoor | Standaard |
 |---|---|---|
 | `OVERBOEKING_CONFIG` | een andere config voor de API (de CLI gebruikt `--config`) | `configs/default.yaml` |
-| `OVERBOEKING_MODELMAP` | een andere map met model, advies en manifest | de paden uit de config; het image gebruikt `models/actief` |
+| `OVERBOEKING_MODELMAP` | een andere map met model, advies en manifest | de paden uit de config |
 | `OVERBOEKING_LOGFORMAAT` | `json` of `tekst` | `tekst`; het image zet `json` |
 | `MLFLOW_TRACKING_URI` | waar experimenten en modelversies bewaard worden | `mlflow.db` (SQLite) in de projectmap |
 | `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` | aantal rekenthreads | het image zet `1` |
-| `HF_TOKEN`, `HF_SPACE` | deployment naar de Space | alleen in GitHub, zie [deployment.md](deployment.md) |
+| `RENDER_GIT_COMMIT` | de commit die `/health` toont | Render zet ze zelf |
 
 ## Monitoring
 

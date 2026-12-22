@@ -144,7 +144,7 @@ def main() -> dict:
         },
         "prijslijst": {"bron": "cloud.google.com/run/pricing, 19-11-2026", **CLOUD},
         "lokaal_eur_per_maand": float(tabel.iloc[0]["lokaal_eur_per_maand"]),
-        "hugging_face_space_eur_per_maand": 0.0,
+        "render_gratis_eur_per_maand": 0.0,
     }
     (UIT / "kosten.json").write_text(json.dumps(samenvatting, indent=2), encoding="utf-8")
     sys.stdout.write(tabel.to_string(index=False) + "\n")

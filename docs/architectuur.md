@@ -97,7 +97,6 @@ src/                   kern (deel 2): inlezen, controleren, trainen, evalueren, 
   scope.py             het toepassingsdomein; data.schoon_op() en predict.py delen die grens
   logboek.py           logging naar het scherm en naar logs/<opdracht>.log, voor elke opdracht
   poorten.py           de releasepoorten: ML, beleid per hotel, software; train.py stopt erop
-  api.py, publiceer.py ingangen voor het Dockerfile en deploy.yml (zie hieronder)
 
 src/onderzoek/         onderzoek en verantwoording (extra, geen eis van deel 2)
   audit.py             filterwaterval, besliscontract A tegenover B, dekking per nacht
@@ -118,9 +117,7 @@ src/serving/           serving en opereren (deel 3)
 
 De kern gebruikt drie modules uit `src/serving/`: `train.py` roept `vrijgave` en `manifest` aan
 (softwarepoort, manifest, driftreferentie), `predict.py` gebruikt `manifest` en `meting`. Dat
-bereidt deel 3 voor; wie deel 2 leest, hoeft ze niet te openen. `src/api.py` en
-`src/publiceer.py` zijn ingangen van twee regels: het Dockerfile (`uvicorn src.api:app`) en
-`deploy.yml` (`python -m src.publiceer`) horen bij deel 3 en wijzen nog naar die namen.
+bereidt deel 3 voor; wie deel 2 leest, hoeft ze niet te openen.
 
 De onderzoeksmodules gaan verder dan wat de opdracht van deel 2 vraagt ("een ML-oplossing in een
 gestructureerde repo, met data-exploratie en minstens twee modellen"), en `InfoVak.txt` zegt dat
@@ -152,8 +149,8 @@ models/, logs/         gemaakt door src.train en de opdrachten. Niet gecommit
 
 ## De uitrol in één beeld
 
-Lokaal draait alles als compose-stack op de desktop; publiek draait hetzelfde API-image op een
-Hugging Face Space. Details: [deployment.md](deployment.md). Keuze en afweging:
+Lokaal draait alles als compose-stack op de desktop; publiek bouwt Render
+hetzelfde Dockerfile uit GitHub en traint het model tijdens de build. Details: [deployment.md](deployment.md). Keuze en afweging:
 [adr/0001-waar-het-draait.md](adr/0001-waar-het-draait.md).
 
 ```mermaid
@@ -178,7 +175,7 @@ flowchart LR
     CI["GitHub Actions<br/>ruff, pytest, perfpoort, docker"]
   end
 
-  SPACE["Hugging Face Space<br/>(publieke URL)"]
+  RENDER["Render<br/>(publieke URL)"]
 
   EXPORT -->|JSON| NGINX --> API
   EXPORT -->|CSV| JOB
@@ -188,8 +185,8 @@ flowchart LR
   TRAIN --> MLF
   TRAIN --> PUB --> MLF
   PUB -->|models/actief| API
-  CI -->|deploy.yml| SPACE
-  EXPORT -.->|HTTPS| SPACE
+  CI -->|na groene checks| RENDER
+  EXPORT -.->|HTTPS| RENDER
 ```
 
 De softwaremetriek zelf is gemeten op 1 vCPU / 1 GiB (`configs/benchmark.yaml`); compose begrenst
@@ -206,7 +203,7 @@ de API lokaal op 0,5 vCPU / 512 MB, de kleinste combinatie die de grens haalt.
 | Experimenten en registry | `src/serving/tracking.py`, `src/serving/publiceer.py` | MLflow (sqlite lokaal, of de compose-service) | `resultaten/runs.csv` |
 | Releasepoorten | `src/poorten.py` | in `src.train`, vóór het wegschrijven | `models/manifest.json`, `tests/test_poorten.py` |
 | Monitoring | `src/serving/monitoring.py` | na de dagelijkse batch: `python -m src.serving.monitoring controleer` | `tests/test_monitoring.py`, `resultaten/monitoring/` |
-| CI en deploy | `.github/workflows/ci.yml`, `docker.yml`, `deploy.yml` | GitHub Actions | — |
+| CI en deploy | `.github/workflows/ci.yml` | GitHub Actions, daarna Render | — |
 
 ## Planning op Windows (niet automatisch ingesteld)
 
