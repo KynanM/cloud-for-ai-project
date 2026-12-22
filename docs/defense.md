@@ -63,6 +63,24 @@ one function, so they always give the same advice.
 - **What I would do differently now:** *to fill in*
 - **Where:** the build stage in `Dockerfile`, `health()` in `src/serving/api.py`
 
+## Every prediction is logged with its full input
+
+- **What:** the API writes one JSON line per booking: all input fields, the probability, the latency
+  of the request, the training run and the commit. One extra line per request holds the advice k.
+- **Why:** the assignment asks for input, prediction, latency and model version. Later, when the real
+  cancellations are known, each prediction can be compared with its outcome.
+- **Alternative:** only a summary per request, as I had before. That is shorter, but you cannot see
+  afterwards which booking got which probability.
+- **Price:** a normal request holds 358 bookings, so 358 lines of about 900 characters. In a local
+  test that took about 10 to 25 ms per request, on top of the reported latency. Render keeps at
+  most 6,000 lines per minute (render.com/docs/logging): about 16 of these requests per minute.
+- **Not logged:** excluded bookings get no prediction, so only their number and reason are logged.
+  The fields hold no names or contact details.
+- **Where the log lives:** the file on Render disappears at every deploy, restart or sleep. The same
+  lines go to the console, which Render shows under Logs.
+- **What I would do differently now:** *to fill in*
+- **Where:** `log_predictions()` in `src/serving/api.py`, tested in `tests/test_monitoring.py`
+
 ## Python 3.13 instead of 3.12
 
 The lessons use `python:3.12-slim`. My lockfiles, CI and image all use 3.13, so the versions I test
