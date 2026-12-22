@@ -125,10 +125,20 @@ een variabele in je terminal of in Docker.
 
 ## Monitoring
 
+The figures for the report, measured on the live service:
+
+```bash
+python -m benchmarks.live https://<service>.onrender.com   # 30 normal nights and 1 shifted one
+python -m src.serving.monitoring report --log render.log   # copy the lines from Logs on Render
+```
+
+`report` gives the number of requests and predictions, the median and p95 of the latency, the
+distribution of the probabilities and of k, and the columns with drift.
+
 Twee opdrachten, voor na de dagelijkse batch:
 
 ```bash
-python -m src.serving.monitoring controleer
+python -m src.serving.monitoring check
 ```
 
 leest de API-logs van de laatste 24 uur (`--hours` voor een ander venster) en schrijft alarmen naar
