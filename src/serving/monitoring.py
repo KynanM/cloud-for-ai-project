@@ -4,6 +4,8 @@ python -m src.serving.monitoring labels --nights results/business/replay.csv
     too many and MAE per four weeks, once the cancellations are known
 python -m src.serving.monitoring check
     the last 24 hours of the API log, with alerts
+python -m src.serving.monitoring report --log render.log
+    the figures for the report, from a log file: count, latency, distribution, drift
 
 `labels` reads a csv with `hotel`, `night`, `k`, `expected` and `actual` per hotel-night (the replay
 of benchmarks/replay.py, or in production the advice log plus the later export) and writes
@@ -150,13 +152,16 @@ def risk_after_the_night(nights: pd.DataFrame, cfg: dict, window: str = "28D") -
 
 
 def read_jsonlog(path: Path, since: datetime) -> list[dict]:
-    """The JSON lines of a log file from `since`; lines that are not JSON are skipped."""
+    """The JSON lines of a log file from `since`; lines that are not JSON are skipped.
+
+    Text before the JSON is ignored: Render puts the time and the instance in front of a line.
+    """
     if not path.exists():
         return []
     out = []
     for line in path.read_text(encoding="utf-8").splitlines():
         try:
-            r = json.loads(line)
+            r = json.loads(line[max(line.find("{"), 0) :])
         except json.JSONDecodeError:
             continue
         time = datetime.fromisoformat(r.get("time", "1970-01-01T00:00:00+00:00"))
@@ -207,6 +212,36 @@ def drift_alerts(lines: list[dict], thresholds: dict) -> list[dict]:
     ]
 
 
+def report(lines: list[dict], thresholds: dict) -> dict:
+    """What the service did, from its own log: count, latency, distribution and drift.
+
+    `latency_ms` is measured in the API, per request. The slowest 5% take at least p95.
+    """
+    requests = [r for r in lines if r.get("kind") == "request"]
+    ok = [r for r in requests if r["status"] == 200]
+    if not ok:
+        raise SystemExit("No successful requests in this log.")
+    latency = [r["latency_ms"] for r in ok]
+    probability = [r["probability"] for r in lines if r.get("kind") == "prediction"]
+    k = [value for r in ok for value in r.get("k", {}).values()]
+    return {
+        "requests": len(requests),
+        "failed": len(requests) - len(ok),
+        "predictions": len(probability),
+        "latency_ms": percentiles(latency, 50, 95),
+        "probability": percentiles(probability, 5, 25, 50, 75, 95),
+        "k_per_hotel_night": percentiles(k, 5, 25, 50, 75, 95),
+        "drift": drift_alerts(ok, thresholds),
+    }
+
+
+def percentiles(values: list[float], *points: int) -> dict[str, float]:
+    """The percentiles by name, e.g. {"p50": 0.12}; empty without values."""
+    if not values:
+        return {}
+    return {f"p{p}": round(float(np.percentile(values, p)), 3) for p in points}
+
+
 def manifest_thresholds(cfg: dict) -> dict:
     """The drift thresholds per column from the manifest of the active model (else empty)."""
     manifest_path = Path(cfg["model"]["manifest_path"])
@@ -252,13 +287,14 @@ def check(cfg: dict, hours: int = 24, out_dir: Path | None = None) -> list[dict]
 
 
 def main(argv: list[str]) -> None:
-    """python -m src.serving.monitoring labels|check: risk afterwards, or check the logs."""
+    """python -m src.serving.monitoring labels|check|report: risk afterwards, alerts, or figures."""
     parser = argparse.ArgumentParser(
         description="Monitoring: labels afterwards, or check the logs."
     )
-    parser.add_argument("command", choices=["labels", "check"])
+    parser.add_argument("command", choices=["labels", "check", "report"])
     parser.add_argument("--nights", help="csv with hotel, night, k, expected, actual (labels)")
     parser.add_argument("--hours", type=int, default=24)
+    parser.add_argument("--log", help="log file for report (default: logs/api.log)")
     args = parser.parse_args(argv)
     if args.command == "labels" and not args.nights:
         parser.error("labels needs --nights <csv> (hotel, night, k, expected, actual)")
@@ -266,6 +302,11 @@ def main(argv: list[str]) -> None:
     set_up_logging(cfg, "monitoring")
     if args.command == "check":
         check(cfg, args.hours)
+    elif args.command == "report":
+        path = Path(args.log or cfg["logs"] / "api.log")
+        lines = read_jsonlog(path, datetime.min.replace(tzinfo=UTC))
+        # The report is the output of the command itself, not a log line
+        sys.stdout.write(json.dumps(report(lines, manifest_thresholds(cfg)), indent=2) + "\n")
     else:
         labels(cfg, args.nights)
 

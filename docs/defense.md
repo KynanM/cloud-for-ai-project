@@ -81,6 +81,22 @@ one function, so they always give the same advice.
 - **What I would do differently now:** *to fill in*
 - **Where:** `log_predictions()` in `src/serving/api.py`, tested in `tests/test_monitoring.py`
 
+## Monitoring is measured from the log of the service
+
+- **What:** `report` turns the log into the figures the assignment asks for: count, median and p95 of
+  the latency, distribution of the predictions, and drift.
+- **Why from the log:** it shows what really happened on Render, not what a separate test measured.
+  The latency is that of the API itself; `benchmarks/live.py` also shows what the caller sees.
+- **Drift:** PSI per column against the training data. The usual limit of 0.2 does not work here: the
+  bookings of one normal night already score 0.59 on price. So each column has its own threshold,
+  1.5 times the highest value of a normal night in the validation period.
+- **Proof that it works:** `benchmarks/live.py` sends one request with the price per stay instead of
+  per night. The schema accepts it, the drift check must flag it.
+- **What can only be measured later:** the MAE per hotel-night. The advice is given 30 days before
+  the night, so the real number of cancellations is known at least 30 days later.
+- **What I would do differently now:** *to fill in*
+- **Where:** `report()` and `drift_thresholds()` in `src/serving/monitoring.py`
+
 ## Python 3.13 instead of 3.12
 
 The lessons use `python:3.12-slim`. My lockfiles, CI and image all use 3.13, so the versions I test

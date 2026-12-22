@@ -8,7 +8,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.serving.monitoring import check, drift, main, psi, reference, risk_after_the_night
+from src.serving.monitoring import (
+    check,
+    drift,
+    main,
+    psi,
+    read_jsonlog,
+    reference,
+    report,
+    risk_after_the_night,
+)
 
 # Deel 3: drift en alarmen; één test start de API. Alleen deel 2: pytest -m "not part3"
 pytestmark = pytest.mark.part3
@@ -167,3 +176,24 @@ def test_labels_zonder_nachten_geeft_een_leesbare_fout(capsys):
         main(["labels"])
     assert error.value.code == 2
     assert "--nights" in capsys.readouterr().err
+
+
+def test_report_from_a_render_log(tmp_path):
+    lines = [
+        {"kind": "request", "status": 200, "latency_ms": 100, "k": {"City Hotel": 3}},
+        {"kind": "request", "status": 200, "latency_ms": 300, "drift_psi": {"adr": 9.0}},
+        {"kind": "request", "status": 422, "latency_ms": 0},
+        {"kind": "prediction", "probability": 0.1},
+        {"kind": "prediction", "probability": 0.3},
+    ]
+    now = datetime.now(UTC)
+    text = "\n".join("Dec 22 07:00 PM [abc] " + json.dumps({"time": f"{now}", **r}) for r in lines)
+    path = tmp_path / "render.log"
+    path.write_text(text + "\nnot a log line", encoding="utf-8")
+
+    result = report(read_jsonlog(path, now), {"adr": 3.0})
+
+    assert (result["requests"], result["failed"], result["predictions"]) == (3, 1, 2)
+    assert result["latency_ms"]["p50"] == 200
+    assert result["probability"]["p50"] == 0.2
+    assert [d["alert"] for d in result["drift"]] == ["drift in adr"]
