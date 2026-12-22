@@ -9,8 +9,6 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      MLFLOW_TRACKING_URI: file:./mlruns
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

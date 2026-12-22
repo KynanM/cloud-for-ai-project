@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -270,9 +269,6 @@ def main(argv: list[str]) -> None:
     with timing.phase("config"):
         cfg = load_config(args.config)
         set_up_logging(cfg, "predict")
-    # load_config silently replaces the model paths if the variable is set; this makes it visible
-    if os.environ.get("OVERBOOKING_MODEL_DIR"):
-        logger.info("Model from OVERBOOKING_MODEL_DIR: %s", cfg["model"]["path"].parent)
     with timing.phase("read"):
         df = load_data(args.path, validate_with=None)
     with timing.phase("manifest"):
