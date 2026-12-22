@@ -11,50 +11,50 @@ import pytest
 
 from benchmarks import gate
 
-# Deel 3: de performancegate van de softwaremetriek. Alleen deel 2: pytest -m "not deel3"
-pytestmark = pytest.mark.deel3
+# Deel 3: de performancegate van de softwaremetriek. Alleen deel 2: pytest -m "not part3"
+pytestmark = pytest.mark.part3
 
 
 @pytest.fixture
-def poort(tmp_path, monkeypatch):
-    monkeypatch.setattr(gate, "UIT", tmp_path / "gate.json")
-    monkeypatch.setattr(gate, "REFERENTIE", tmp_path / "gate_referentie.json")
+def gate_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(gate, "OUT", tmp_path / "gate.json")
+    monkeypatch.setattr(gate, "REFERENCE", tmp_path / "gate_reference.json")
 
-    def zet(tijden_ms, referentie=None):
-        monkeypatch.setattr(gate, "meet", lambda runs: np.full(runs, float(tijden_ms)))
-        if referentie is not None:
-            (tmp_path / "gate_referentie.json").write_text(
-                json.dumps({gate.sleutel(): referentie}), encoding="utf-8"
+    def set_values(times_ms, reference=None):
+        monkeypatch.setattr(gate, "measure", lambda runs: np.full(runs, float(times_ms)))
+        if reference is not None:
+            (tmp_path / "gate_reference.json").write_text(
+                json.dumps({gate.key(): reference}), encoding="utf-8"
             )
         return tmp_path / "gate.json"
 
-    return zet
+    return set_values
 
 
-def test_slaagt_binnen_beide_grenzen(poort):
-    uit = poort(50, referentie=50)
+def test_slaagt_binnen_beide_grenzen(gate_run):
+    out = gate_run(50, reference=50)
     gate.main(["--runs", "5"])
-    assert json.loads(uit.read_text(encoding="utf-8"))["geslaagd"]
+    assert json.loads(out.read_text(encoding="utf-8"))["passed"]
 
 
-def test_faalt_boven_de_slo(poort):
-    uit = poort(1200)
+def test_faalt_boven_de_slo(gate_run):
+    out = gate_run(1200)
     with pytest.raises(SystemExit, match="Performancepoort gefaald"):
         gate.main(["--runs", "5"])
-    resultaat = json.loads(uit.read_text(encoding="utf-8"))
-    assert not resultaat["absoluut_ok"]
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert not result["absolute_ok"]
 
 
-def test_faalt_bij_verslechtering_tegenover_de_referentie(poort):
+def test_faalt_bij_verslechtering_tegenover_de_referentie(gate_run):
     """Ruim onder de SLO, maar 2× trager dan de referentie: een regressie, dus rood."""
-    uit = poort(100, referentie=50)
+    out = gate_run(100, reference=50)
     with pytest.raises(SystemExit):
         gate.main(["--runs", "5"])
-    resultaat = json.loads(uit.read_text(encoding="utf-8"))
-    assert resultaat["absoluut_ok"] and not resultaat["relatief_ok"]
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["absolute_ok"] and not result["relative_ok"]
 
 
 def test_referentie_voor_de_ci_runner_staat_vast():
     """Zonder referentie voor Linux zou de relatieve grens in CI nooit iets controleren."""
-    referenties = json.loads(gate.REFERENTIE.read_text(encoding="utf-8"))
-    assert "Linux-x86_64" in referenties
+    references = json.loads(gate.REFERENCE.read_text(encoding="utf-8"))
+    assert "Linux-x86_64" in references

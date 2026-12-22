@@ -1,0 +1,7 @@
+{
+  "share_boosting_ge_rule_of_thumb": 0.49074074074074076,
+  "share_boosting_ge_zero_policy": 0.9259259259259259,
+  "worst_10pct_boosting_min_rule_of_thumb": -140.50356765706948,
+  "share_ranking_equal_test": 0.5092592592592593,
+  "business_robust": false
+}

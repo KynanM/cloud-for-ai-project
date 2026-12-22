@@ -1,1 +1,1 @@
-"""Annulaties van hotelboekingen voorspellen, als pakket in plaats van als notebook."""
+"""Predict cancellations of hotel bookings, as a package instead of a notebook."""

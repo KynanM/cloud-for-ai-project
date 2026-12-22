@@ -11,7 +11,7 @@ It follows the structure of lesson 5: `src/`, `tests/`, `configs/`, `data/`, `RE
 |---|---|---|
 | `src/*.py` | How many extra rooms may the hotel sell? | part 2, the core |
 | `src/serving/` | How does someone call it, and does it still work well? | part 3 |
-| `src/onderzoek/` | Why this model and these settings? | my own extension |
+| `src/research/` | Why this model and these settings? | my own extension |
 | `benchmarks/` | How fast is it, and what breaks first? | figures for the report |
 
 **Why separate?** The API does not need the research. You can read the core without opening the
@@ -24,17 +24,17 @@ latency and stores the distributions that drift is compared with later.
 
 1. `src/schema.py`: is the data valid?
 2. `src/scope.py`: may this model judge these bookings?
-3. `src/kansen.py`: how likely is each booking to be cancelled?
-4. `src/nachten.py`: add up the probabilities per night and determine k.
+3. `src/probabilities.py`: how likely is each booking to be cancelled?
+4. `src/nights.py`: add up the probabilities per night and determine k.
 
-`voer_job_uit()` in `src/predict.py` runs these steps. The API and the command line both call that
+`run_job()` in `src/predict.py` runs these steps. The API and the command line both call that
 one function, so they always give the same advice.
 
 ### The path of a model
 
 1. `src/data.py`: read, clean, derive the label.
 2. `src/train.py`: split in time, train, measure.
-3. `src/poorten.py`: is it better than the rule of thumb, safe enough and fast enough? If not,
+3. `src/gates.py`: is it better than the rule of thumb, safe enough and fast enough? If not,
    nothing is saved.
 
 ## Render, built from GitHub
@@ -67,3 +67,14 @@ one function, so they always give the same advice.
 
 The lessons use `python:3.12-slim`. My lockfiles, CI and image all use 3.13, so the versions I test
 are the versions that run. Going back would mean regenerating and retesting everything for no gain.
+
+## Everything in English, in one change
+
+- **What:** code, settings, result files and API fields have English names. The model and all figures
+  are the same: same data, same settings, identical probabilities before and after.
+- **Why:** libraries, features and dataset columns are already in English. Two languages in one line
+  of code read badly.
+- **Price:** one large change, and the API changed: `/advies` is now `/advice`, `/kansen` is now
+  `/probabilities`. Nothing was live yet, so nobody was using the old names.
+- **Exception:** the reports in `rapport/` stay Dutch.
+- **What I would do differently now:** *to fill in*

@@ -5,13 +5,13 @@ python -m benchmarks.container sizing             # vCPU × geheugen × threads 
 python -m benchmarks.container koudestart --n 20  # container start → eerste advies
 
 Per meting een container met `docker run --cpus --memory`, dan:
-- koude start: docker run → /health antwoordt → eerste POST /advies terug
-- warm: 10 opwarm + N gemeten POST /advies op de normale workload (benchmarks/bench.py)
+- koude start: docker run → /health antwoordt → eerste POST /advice terug
+- warm: 10 opwarm + N gemeten POST /advice op de normale workload (benchmarks/bench.py)
 - uit de cgroup van de container: piekgeheugen (memory.peak) en CPU-seconden (cpu.stat) over
   de gemeten verzoeken, dus CPU-seconden per advies (de basis voor de kost, taak 5.9)
 - 10 000 boekingen via de opdrachtregel in dezelfde limieten: gaat de container OOM?
 
-Schrijft resultaten/serving/*.csv en vult resultaten/software/raw_runs.csv aan.
+Schrijft results/serving/*.csv en vult results/software/raw_runs.csv aan.
 """
 
 import argparse
@@ -25,11 +25,11 @@ import httpx
 import numpy as np
 import pandas as pd
 
-from benchmarks.bench import meet_http, omgeving, samenvatting, schrijf_ruw, verzoek, workloads
+from benchmarks.bench import environment, measure_http, request, summary, workloads, write_raw
 
 PROJECT = Path(__file__).resolve().parent.parent
-UIT = PROJECT / "resultaten" / "serving"
-POORT = 7871
+OUT = PROJECT / "results" / "serving"
+GATE = 7871
 
 
 def docker(*args, check=True, **kwargs) -> subprocess.CompletedProcess:
@@ -37,18 +37,18 @@ def docker(*args, check=True, **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run(["docker", *args], capture_output=True, text=True, check=check, **kwargs)
 
 
-def start(image: str, cpus: str, geheugen: str, threads: str, naam: str) -> None:
+def start(image: str, cpus: str, memory: str, threads: str, name: str) -> None:
     """Start een API-container met CPU-, geheugen- en threadlimiet."""
-    docker("rm", "-f", naam, check=False)
+    docker("rm", "-f", name, check=False)
     docker(
-        "run", "-d", "--name", naam, "-p", f"127.0.0.1:{POORT}:8000",
-        f"--cpus={cpus}", f"--memory={geheugen}", f"--memory-swap={geheugen}",
+        "run", "-d", "--name", name, "-p", f"127.0.0.1:{GATE}:8000",
+        f"--cpus={cpus}", f"--memory={memory}", f"--memory-swap={memory}",
         "-e", f"OMP_NUM_THREADS={threads}", "-e", f"OPENBLAS_NUM_THREADS={threads}",
         "-e", f"MKL_NUM_THREADS={threads}", image,
     )  # fmt: skip
 
 
-def wacht(url: str, tot: float = 120.0) -> float:
+def wait(url: str, tot: float = 120.0) -> float:
     """Wacht tot /health antwoordt; geef de wachttijd, of faal na `tot` seconden."""
     begin = time.perf_counter()
     while time.perf_counter() - begin < tot:
@@ -61,159 +61,159 @@ def wacht(url: str, tot: float = 120.0) -> float:
     raise TimeoutError("de container antwoordt niet")
 
 
-def cgroup(naam: str) -> dict:
+def cgroup(name: str) -> dict:
     """Piekgeheugen en totale CPU-tijd van de container (cgroup v2)."""
-    piek = docker("exec", naam, "cat", "/sys/fs/cgroup/memory.peak", check=False).stdout.strip()
-    stat = docker("exec", naam, "cat", "/sys/fs/cgroup/cpu.stat").stdout
+    peak = docker("exec", name, "cat", "/sys/fs/cgroup/memory.peak", check=False).stdout.strip()
+    stat = docker("exec", name, "cat", "/sys/fs/cgroup/cpu.stat").stdout
     usage = next(int(r.split()[1]) for r in stat.splitlines() if r.startswith("usage_usec"))
-    return {"piek_mb": int(piek) / 2**20 if piek else np.nan, "cpu_s": usage / 1e6}
+    return {"peak_mb": int(peak) / 2**20 if peak else np.nan, "cpu_s": usage / 1e6}
 
 
-def lichaam(naam_workload: str) -> bytes:
+def body(name_workload: str) -> bytes:
     """Het verzoek van een workload, als bytes."""
-    wl = workloads()[naam_workload]
-    return json.dumps(verzoek(pd.read_csv(PROJECT / wl["bestand"]), wl)).encode()
+    workload_file = workloads()[name_workload]
+    return json.dumps(request(pd.read_csv(PROJECT / workload_file["file"]), workload_file)).encode()
 
 
-def koude_start(image: str, n: int, cpus="1", geheugen="1g", threads="1") -> pd.DataFrame:
+def cold_start(image: str, n: int, cpus="1", memory="1g", threads="1") -> pd.DataFrame:
     """Tijd tot het eerste advies na het starten van een container, `n` keer."""
-    inhoud = lichaam("normaal")
-    url = f"http://127.0.0.1:{POORT}"
-    rijen = []
+    content = body("normal")
+    url = f"http://127.0.0.1:{GATE}"
+    rows = []
     for i in range(n):
-        naam = "overboeking-koud"
-        docker("rm", "-f", naam, check=False)
+        name = "overbooking-koud"
+        docker("rm", "-f", name, check=False)
         begin = time.perf_counter()
-        start(image, cpus, geheugen, threads, naam)
-        tot_health = wacht(url)
-        antwoord = httpx.post(
-            f"{url}/advies",
-            content=inhoud,
+        start(image, cpus, memory, threads, name)
+        tot_health = wait(url)
+        response = httpx.post(
+            f"{url}/advice",
+            content=content,
             headers={"content-type": "application/json"},
             timeout=60,
         )
-        totaal = time.perf_counter() - begin
-        rijen.append(
+        total = time.perf_counter() - begin
+        rows.append(
             {
-                "image": image, "herhaling": i, "cpus": cpus, "geheugen": geheugen,
-                "start_tot_health_s": tot_health, "eerste_advies_s": totaal,
-                "status": antwoord.status_code,
+                "image": image, "repetition": i, "cpus": cpus, "memory": memory,
+                "start_tot_health_s": tot_health, "first_advice_s": total,
+                "status": response.status_code,
             }
         )  # fmt: skip
-        docker("rm", "-f", naam, check=False)
-    return pd.DataFrame(rijen)
+        docker("rm", "-f", name, check=False)
+    return pd.DataFrame(rows)
 
 
-def warm(image: str, cpus: str, geheugen: str, threads: str, sessie: str, gemeten: int) -> dict:
+def warm(image: str, cpus: str, memory: str, threads: str, session: str, measured: int) -> dict:
     """Latency, geheugen en CPU van een opgewarmde container."""
-    naam = "overboeking-warm"
-    start(image, cpus, geheugen, threads, naam)
-    url = f"http://127.0.0.1:{POORT}"
-    wacht(url)
-    wl = workloads()["normaal"]
-    voor = cgroup(naam)
-    rijen = meet_http(url, image, "normaal", wl, 10, gemeten)
-    na = cgroup(naam)
-    schrijf_ruw(
-        rijen, sessie, omgeving("http", {"cpus": cpus, "geheugen": geheugen}) | {"threads": threads}
+    name = "overbooking-warm"
+    start(image, cpus, memory, threads, name)
+    url = f"http://127.0.0.1:{GATE}"
+    wait(url)
+    workload_file = workloads()["normal"]
+    before = cgroup(name)
+    rows = measure_http(url, image, "normal", workload_file, 10, measured)
+    after = cgroup(name)
+    write_raw(
+        rows, session, environment("http", {"cpus": cpus, "memory": memory}) | {"threads": threads}
     )
-    lat = np.array([r["latency_ms"] for r in rijen if r["status"] == "ok"])
-    docker("rm", "-f", naam, check=False)
+    lat = np.array([r["latency_ms"] for r in rows if r["status"] == "ok"])
+    docker("rm", "-f", name, check=False)
     return {
-        "image": image, "cpus": cpus, "geheugen": geheugen, "threads": threads,
-        "n": len(rijen), "mislukt": sum(r["status"] != "ok" for r in rijen),
+        "image": image, "cpus": cpus, "memory": memory, "threads": threads,
+        "n": len(rows), "failed": sum(r["status"] != "ok" for r in rows),
         "p50_ms": float(np.percentile(lat, 50)), "p95_ms": float(np.percentile(lat, 95)),
-        "piek_mb": na["piek_mb"],
+        "peak_mb": after["peak_mb"],
         # CPU over opwarmen + meten, gedeeld door alle verzoeken
-        "cpu_s_per_advies": (na["cpu_s"] - voor["cpu_s"]) / (gemeten + 10),
+        "cpu_s_per_advice": (after["cpu_s"] - before["cpu_s"]) / (measured + 10),
     }  # fmt: skip
 
 
-def schaal_cli(image: str, cpus: str, geheugen: str, threads: str, workload: str) -> dict:
+def scale_cli(image: str, cpus: str, memory: str, threads: str, workload: str) -> dict:
     """Een grote batch via de opdrachtregel in dezelfde limieten: OOM of niet."""
-    wl = workloads()[workload]
-    bestand = PROJECT / wl["bestand"]
-    nacht = pd.Timestamp(wl["nacht"])
+    workload_file = workloads()[workload]
+    file = PROJECT / workload_file["file"]
+    night = pd.Timestamp(workload_file["night"])
     begin = time.perf_counter()
-    uit = docker(
-        "run", "--rm", f"--cpus={cpus}", f"--memory={geheugen}", f"--memory-swap={geheugen}",
-        "-e", f"OMP_NUM_THREADS={threads}", "-v", f"{bestand.parent}:/invoer:ro",
-        "--entrypoint", "python", image, "-m", "src.predict", f"/invoer/{bestand.name}",
-        "--config", "configs/default.yaml", "--nacht", f"{nacht:%Y-%m-%d}",
-        "--as-of", f"{nacht - pd.Timedelta(days=30):%Y-%m-%d}",
+    out = docker(
+        "run", "--rm", f"--cpus={cpus}", f"--memory={memory}", f"--memory-swap={memory}",
+        "-e", f"OMP_NUM_THREADS={threads}", "-v", f"{file.parent}:/input_data:ro",
+        "--entrypoint", "python", image, "-m", "src.predict", f"/input_data/{file.name}",
+        "--config", "configs/default.yaml", "--night", f"{night:%Y-%m-%d}",
+        "--as-of", f"{night - pd.Timedelta(days=30):%Y-%m-%d}",
         check=False,
     )  # fmt: skip
     return {
         "workload": workload,
-        "exitcode": uit.returncode,
-        "oom": uit.returncode == 137,
-        "duur_s": time.perf_counter() - begin,
+        "exitcode": out.returncode,
+        "oom": out.returncode == 137,
+        "duration_s": time.perf_counter() - begin,
     }
 
 
-def vergelijk(args) -> None:
+def compare(args) -> None:
     """Het slanke image tegenover het image uit één stage: grootte en latency."""
-    rijen = []
-    for image in ("overboeking:lokaal", "overboeking:enkel"):
-        grootte = int(docker("image", "inspect", "-f", "{{.Size}}", image).stdout.strip())
-        w = warm(image, "1", "1g", "1", "fase5_container", args.gemeten)
-        k = koude_start(image, args.n)
-        k.to_csv(UIT / f"koude_start_{image.split(':')[1]}.csv", index=False, float_format="%.3f")
-        rijen.append(
+    rows = []
+    for image in ("overbooking:local", "overbooking:single"):
+        size = int(docker("image", "inspect", "-f", "{{.Size}}", image).stdout.strip())
+        w = warm(image, "1", "1g", "1", "phase5_container", args.measured)
+        k = cold_start(image, args.n)
+        k.to_csv(OUT / f"cold_start_{image.split(':')[1]}.csv", index=False, float_format="%.3f")
+        rows.append(
             {
                 **w,
-                "image_mb": grootte / 2**20,
-                "koude_start_p50_s": k["eerste_advies_s"].median(),
-                "koude_start_max_s": k["eerste_advies_s"].max(),
+                "image_mb": size / 2**20,
+                "cold_start_p50_s": k["first_advice_s"].median(),
+                "cold_start_max_s": k["first_advice_s"].max(),
                 "health_p50_s": k["start_tot_health_s"].median(),
             }
         )
-        sys.stdout.write(json.dumps(rijen[-1]) + "\n")
+        sys.stdout.write(json.dumps(rows[-1]) + "\n")
         sys.stdout.flush()
-    pd.DataFrame(rijen).to_csv(UIT / "container.csv", index=False, float_format="%.3f")
-    samenvatting()
+    pd.DataFrame(rows).to_csv(OUT / "container.csv", index=False, float_format="%.3f")
+    summary()
 
 
 def sizing(args) -> None:
     """Latency en CPU bij verschillende combinaties van CPU, geheugen en threads."""
-    combinaties = [("0.5", "512m", "1"), ("1", "512m", "1"), ("1", "1g", "1"), ("2", "1g", "1"),
+    combinations = [("0.5", "512m", "1"), ("1", "512m", "1"), ("1", "1g", "1"), ("2", "1g", "1"),
                    ("2", "1g", "2"), ("2", "2g", "2")]  # fmt: skip
-    rijen = []
-    for cpus, geheugen, threads in combinaties:
-        w = warm("overboeking:lokaal", cpus, geheugen, threads, "fase5_sizing", args.gemeten)
-        groot = schaal_cli("overboeking:lokaal", cpus, geheugen, threads, "schaal_10k")
-        heel = schaal_cli("overboeking:lokaal", cpus, geheugen, threads, "schaal_100k")
-        rijen.append(
+    rows = []
+    for cpus, memory, threads in combinations:
+        w = warm("overbooking:local", cpus, memory, threads, "phase5_sizing", args.measured)
+        large = scale_cli("overbooking:local", cpus, memory, threads, "scale_10k")
+        large = scale_cli("overbooking:local", cpus, memory, threads, "scale_100k")
+        rows.append(
             {
                 **w,
-                "cli_10k_s": groot["duur_s"],
-                "exit_10k": groot["exitcode"],
-                "oom_10k": groot["oom"],
-                "cli_100k_s": heel["duur_s"],
-                "exit_100k": heel["exitcode"],
-                "oom_100k": heel["oom"],
+                "cli_10k_s": large["duration_s"],
+                "exit_10k": large["exitcode"],
+                "oom_10k": large["oom"],
+                "cli_100k_s": large["duration_s"],
+                "exit_100k": large["exitcode"],
+                "oom_100k": large["oom"],
             }
         )
-        sys.stdout.write(json.dumps(rijen[-1]) + "\n")
+        sys.stdout.write(json.dumps(rows[-1]) + "\n")
         sys.stdout.flush()
-    pd.DataFrame(rijen).to_csv(UIT / "sizing.csv", index=False, float_format="%.4f")
-    samenvatting()
+    pd.DataFrame(rows).to_csv(OUT / "sizing.csv", index=False, float_format="%.4f")
+    summary()
 
 
 def main(argv: list[str]) -> None:
     """python -m benchmarks.container: vergelijk, sizing of koudestart."""
     parser = argparse.ArgumentParser(description="Metingen in de container.")
-    parser.add_argument("taak", choices=["vergelijk", "sizing", "koudestart"])
+    parser.add_argument("task", choices=["compare", "sizing", "cold_start"])
     parser.add_argument("--n", type=int, default=20)
-    parser.add_argument("--gemeten", type=int, default=200)
+    parser.add_argument("--measured", type=int, default=200)
     args = parser.parse_args(argv)
-    UIT.mkdir(parents=True, exist_ok=True)
-    if args.taak == "vergelijk":
-        vergelijk(args)
-    elif args.taak == "sizing":
+    OUT.mkdir(parents=True, exist_ok=True)
+    if args.task == "compare":
+        compare(args)
+    elif args.task == "sizing":
         sizing(args)
     else:
-        koude_start("overboeking:lokaal", args.n).to_csv(UIT / "koude_start.csv", index=False)
+        cold_start("overbooking:local", args.n).to_csv(OUT / "cold_start.csv", index=False)
 
 
 if __name__ == "__main__":

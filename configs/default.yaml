@@ -1,39 +1,39 @@
-# Alles wat je zou willen veranderen zonder code aan te raken, staat hier.
-# Paden zijn relatief ten opzichte van de projectmap.
+# Everything you may want to change without touching the code is here.
+# Paths are relative to the project folder.
 
 data:
-  # Hotel booking demand (Antonio, Almeida & Nunes, 2019), van Kaggle. Zie docs/model.md.
-  pad: data/hotel_bookings.csv
-  voorbeeld: data/nieuwe_boekingen.csv
+  # Hotel booking demand (Antonio, Almeida & Nunes, 2019), from Kaggle. See docs/model.md.
+  path: data/hotel_bookings.csv
+  example: data/new_bookings.csv
 
-# Waar src.evaluate de tabellen en grafieken voor het rapport wegschrijft. Gecommit.
-resultaten: resultaten/
+# Where src.evaluate writes the tables and charts for the report. Committed.
+results: results/
 
-# Logbestanden: elke opdracht schrijft naar <logs>/<opdracht>.log en naar de console.
-# Niet gecommit. Zie src/logboek.py.
+# Log files: every command writes to <logs>/<command>.log and to the console.
+# Not committed. See src/logbook.py.
 logs: logs/
-# tekst: één leesbare regel per gebeurtenis. json: één object per regel, voor src.serving.monitoring.
-# De omgevingsvariabele OVERBOEKING_LOGFORMAAT gaat voor (het image zet json).
-logs_formaat: tekst
-# Het logbestand roteert elke nacht; zoveel dagen blijven bewaard.
-logs_retentie_dagen: 30
+# text: one readable line per event. json: one object per line, for src.serving.monitoring.
+# The environment variable OVERBOOKING_LOG_FORMAT takes precedence (the image sets json).
+log_format: text
+# The log file rotates every night; it is kept for this many days.
+log_retention_days: 30
 
-# Het label wordt afgeleid, het staat niet als kolom in de csv. Zie maak_label() in src/data.py.
-doel: annuleert_na_beslismoment
+# The label is derived, it is not a column in the csv. See make_label() in src/data.py.
+target: cancels_after_decision_date
 
 label:
-  # Het beslismoment: zoveel dagen vóór de aankomst beslist de revenue manager.
-  horizon_dagen: 30
+  # The decision date: the revenue manager decides this many days before the arrival.
+  horizon_days: 30
 
-opschoning:
-  # Buiten scope (deel 1): Non Refund is een bekende datafout, 99 % ervan staat als geannuleerd.
-  uitgesloten_deposit: Non Refund
-  # adr in euro per nacht. Nul of negatief is geen echte verkoop, 1000 of meer is een tikfout.
+cleaning:
+  # Out of scope (part 1): Non Refund is a known data error, 99% of it is marked as cancelled.
+  excluded_deposit: Non Refund
+  # adr in euro per night. Zero or negative is no real sale, 1000 or more is a typing error.
   adr_min: 0
   adr_max: 1000
 
 features:
-  numeriek:
+  numeric:
     - lead_time
     - stays_in_weekend_nights
     - stays_in_week_nights
@@ -44,7 +44,7 @@ features:
     - previous_cancellations
     - previous_bookings_not_canceled
     - adr
-  categorisch:
+  categorical:
     - hotel
     - arrival_date_month
     - meal
@@ -54,143 +54,143 @@ features:
     - deposit_type
     - customer_type
     - agent
-  # Bewust niet: reservation_status(_date) is het label zelf; assigned_room_type,
-  # booking_changes, days_in_waiting_list, required_car_parking_spaces en
-  # total_of_special_requests zijn pas na het beslismoment gekend (lek).
-  # Het land, gegroepeerd tot PRT tegenover de rest, in de pijplijn (land_als_groep in
-  # src/kenmerken.py). Standaard uit: het land is waarschijnlijk pas na het beslismoment
-  # ingevuld, en dan is het een lek. Zie "Bevindingen" in docs/model.md. true: met land.
-  gebruik_land: false
+  # Left out on purpose: reservation_status(_date) is the label itself; assigned_room_type,
+  # booking_changes, days_in_waiting_list, required_car_parking_spaces and
+  # total_of_special_requests are only known after the decision date (leak).
+  # The country, grouped into PRT against the rest, inside the pipeline (country_as_group in
+  # src/features.py). Off by default: the country is probably filled in after the decision
+  # date, which makes it a leak. See the findings in docs/model.md. true: with country.
+  use_country: false
 
-# Een split in de tijd, op aankomstdatum. Een willekeurige split laat de toekomst in de
-# training lekken. Begin en einde zijn inbegrepen.
-#   training     alles met aankomst vóór het embargo voor de validatie (tot 30-11-2016)
-#   validatie    hier kies je het model, de drempels en later de ijking
-#   hertraining  alles met aankomst vóór het embargo voor de test (tot 28-02-2017)
-#   test         één keer meten, met het hertrainde model. Hier kies je niets
-# Het embargo rekent src/train.py uit: horizon_dagen + 1 dag vóór het eerste beslismoment.
+# A split in time, on arrival date. A random split lets the future leak into the training
+# set. Begin and end are inclusive.
+#   training     everything that arrives before the embargo for validation (until 30-11-2016)
+#   validation   here you choose the model, the thresholds and later the calibration
+#   retraining   everything that arrives before the embargo for the test (until 28-02-2017)
+#   test         measure once, with the retrained model. Nothing is chosen here
+# src/train.py works out the embargo: horizon_days + 1 day before the first decision date.
 split:
-  validatie_start: 2017-01-01
-  validatie_einde: 2017-03-31
+  validation_start: 2017-01-01
+  validation_end: 2017-03-31
   test_start: 2017-04-01
-  test_einde: 2017-08-31
+  test_end: 2017-08-31
 
-# Rolling origin (src/folds.py): vier meetblokken vóór de test, elk geleerd op alles
-# vóór het embargo van dat blok (dezelfde formule als de split). Alleen om de modelkeuze over
-# seizoenen heen te toetsen; de split hierboven blijft de evaluatie.
+# Rolling origin (src/folds.py): four evaluation blocks before the test, each trained on
+# everything before the embargo of that block (the same formula as the split). Only to check
+# the choice of model across seasons; the split above remains the evaluation.
 rolling:
-  meetblokken:
+  evaluation_blocks:
     - [2016-04-01, 2016-06-30]
     - [2016-07-01, 2016-09-30]
     - [2016-10-01, 2016-12-31]
     - [2017-01-01, 2017-03-31]
 
-# Welke hotel-nachten meetellen in de evaluatie. De eerste nachten van een periode missen de
-# gasten die vóór de periode aankwamen en dan nog blijven: hun portefeuille is onvolledig.
-# Een nacht telt pas mee als minstens dit aandeel van haar boeking-nachten in de periode zit.
-# Zie dekking() in src/nachten.py en python -m src.onderzoek.audit (dekking.csv).
-evaluatie:
-  min_dekking: 0.95
+# Which hotel-nights count in the evaluation. The first nights of a period miss the guests who
+# arrived before the period and still stay: their portfolio is incomplete. A night only counts
+# if at least this share of its booking-nights is in the period.
+# See coverage() in src/nights.py and python -m src.research.audit (coverage.csv).
+evaluation:
+  min_coverage: 0.95
 
-# De baseline: wat de revenue manager vandaag doet. Zie src/baseline.py.
-vuistregel:
-  # null: alle historiek vóór het einde van de training. Een getal: alleen zoveel maanden.
-  # Gekozen op de validatie (src.onderzoek.experimenten, experimenten.csv): alle historiek 6,36,
-  # 12 maanden 6,65. De sterkste baseline maakt de poort strenger.
-  venster_maanden: null
-  # Klassen van lead_time in dagen: <60, 60–120, 120–240, 240+. Actief op T is minstens 30.
-  lead_time_grenzen: [60, 120, 240]
-  # Een groep met minder boekingen krijgt het percentage van het hotel.
-  minimum_groep: 30
+# The baseline: what the revenue manager does today. See src/baseline.py.
+rule_of_thumb:
+  # null: all history before the end of the training. A number: only that many months.
+  # Chosen on the validation set (src.research.experiments, experiments.csv): all history 6.36,
+  # 12 months 6.65. The strongest baseline makes the gate stricter.
+  window_months: null
+  # Classes of lead_time in days: <60, 60–120, 120–240, 240+. Active at T is at least 30.
+  lead_time_edges: [60, 120, 240]
+  # A group with fewer bookings gets the percentage of the hotel.
+  minimum_group: 30
 
-# Van kansen naar het advies per hotel-nacht. Zie src/nachten.py.
-advies:
-  # k = het grootste aantal waarvoor P(minstens k annulaties) >= zekerheid. Met de bedragen
-  # hieronder is dat het punt waarop een extra kamer niet meer loont: W / (r + W) = 0,80.
-  zekerheid: 0.80
-  # Capaciteit per hotel: dit percentiel van de bezette kamers per nacht in de training.
-  capaciteit_percentiel: 0.99
-  # Een nacht telt als volgeboekt vanaf dit aandeel van de capaciteit.
-  volgeboekt_vanaf: 0.95
-  # Maximum per nacht, als aandeel van de capaciteit. null: geen maximum, k is alleen begrensd
-  # door de capaciteit zelf. In deel 1 stond 0.05; dat maximum bond in City op 98 % van de
-  # testnachten en verborg de waarde van het model (resultaten/audit/zonder_rem.csv). Zonder
-  # maximum blijft het advies gepoold binnen de risicogrens hieronder (test 16 %), maar City
-  # alleen niet (test 22 %, resultaten/evaluatie.csv). Weggehaald op 10-11-2026.
-  max_aandeel: null
-  # Risicogrens: op hoogstens dit aandeel van de nachten komen er minder kamers vrij dan k.
-  # Keuzeregel voor de zekerheid (src.onderzoek.experimenten, resultaten/audit/drempel.csv):
-  # 0,80 uit deel 1 blijft, tenzij een andere zekerheid binnen deze grens aantoonbaar meer
-  # euro oplevert (bootstrapinterval volledig boven nul). Op de validatie haalt geen enkele dat.
-  # Een keuzecriterium, geen controle bij het voorspellen.
-  risicogrens: 0.20
-  # De zekerheden waarvoor src.evaluate de winstcurve tekent. Begin en einde zijn inbegrepen.
-  winstcurve:
-    van: 0.50
-    tot: 0.95
-    stap: 0.025
+# From probabilities to the advice per hotel-night. See src/nights.py.
+advice:
+  # k = the largest number for which P(at least k cancellations) >= confidence. With the
+  # amounts below that is the point where an extra room no longer pays: W / (r + W) = 0.80.
+  confidence: 0.80
+  # Capacity per hotel: this percentile of the occupied rooms per night in the training set.
+  capacity_percentile: 0.99
+  # A night counts as fully booked from this share of the capacity.
+  fully_booked_from: 0.95
+  # Maximum per night, as a share of the capacity. null: no maximum, k is only limited by the
+  # capacity itself. In part 1 this was 0.05; that maximum was binding in City on 98% of the
+  # test nights and hid the value of the model (results/audit/without_brake.csv). Without a
+  # maximum the advice stays within the risk limit below when pooled (test 16%), but City on
+  # its own does not (test 22%, results/evaluation.csv). Removed on 10-11-2026.
+  max_share: null
+  # Risk limit: on at most this share of the nights fewer rooms become free than k.
+  # Rule for choosing the confidence (src.research.experiments, results/audit/threshold.csv):
+  # 0.80 from part 1 stays, unless another confidence within this limit demonstrably yields
+  # more euros (bootstrap interval entirely above zero). On the validation set none does.
+  # A criterion for choosing, not a check at prediction time.
+  risk_limit: 0.20
+  # The confidences for which src.evaluate draws the profit curve. Begin and end inclusive.
+  profit_curve:
+    from: 0.50
+    to: 0.95
+    step: 0.025
 
-# Bedragen, als veelvoud van de prijs per nacht (adr) van die nacht.
-bedragen:
-  # Winst op een extra verkochte kamer.
+# Amounts, as a multiple of the price per night (adr) of that night.
+amounts:
+  # Profit on an extra sold room.
   r: 0.5
-  # Kost van een gast die je naar een ander hotel moet doorverwijzen.
+  # Cost of a guest who has to be walked to another hotel.
   w: 2.0
-  # Hoe gevoelig is de uitkomst voor die aannames?
-  gevoeligheid:
+  # How sensitive is the outcome to those assumptions?
+  sensitivity:
     - {r: 0.3, w: 2.0}
     - {r: 0.5, w: 3.0}
 
-# Bij voorspellen: wat met boekingen buiten het toepassingsdomein van het model (src/scope.py,
-# docs/inputcontract.md). sluit_uit: advies over de rest, de uitgesloten boekingen met reden
-# erbij. weiger: het hele verzoek faalt.
-inferentie:
-  buiten_scope: sluit_uit
+# At prediction time: what to do with bookings outside the scope of the model (src/scope.py,
+# docs/inputcontract.md). exclude: advice on the rest, and the excluded bookings with their
+# reason. reject: the whole request fails.
+inference:
+  out_of_scope: exclude
 
-# Releasepoorten bovenop model.minimum_auc en de vuistregel (src/poorten.py). Allemaal op de
-# validatie. Het risico per hotel gebruikt advies.risicogrens; de latency de grens uit
+# Release gates on top of model.minimum_auc and the rule of thumb (src/gates.py). All on the
+# validation set. The risk per hotel uses advice.risk_limit; the latency uses the limit from
 # configs/benchmark.yaml.
-poorten:
-  # voorspeld / echt per hotel: een som van kansen moet geijkt zijn
-  ijking_per_hotel: [0.8, 1.25]
+gates:
+  # predicted / actual per hotel: a sum of probabilities has to be calibrated
+  calibration_per_hotel: [0.8, 1.25]
   max_model_mb: 50
 
 model:
-  # vuistregel | logreg | boosting. Gekozen op de MAE per hotel-nacht op de validatie, nooit op
-  # de test: boosting 4,72, logreg 5,77, vuistregel 6,36. Zie python -m src.evaluate.
-  soort: boosting
-  pad: models/model.joblib
-  # Wat het advies k naast het model nodig heeft: spreidingsfactor en capaciteit per hotel.
-  advies_pad: models/advies.json
-  # Bindt model, advies, config en data aan één run. src.predict stopt als ze niet bij
-  # elkaar horen. Zie src/serving/manifest.py.
-  manifest_pad: models/manifest.json
-  # joblib-compressie van het modelbestand: 254 -> 79 KB, laden +6 %
-  # (resultaten/software/artefact.csv).
+  # rule_of_thumb | logreg | boosting. Chosen on the MAE per hotel-night on the validation set,
+  # never on the test set: boosting 4.72, logreg 5.77, rule of thumb 6.36. See src.evaluate.
+  kind: boosting
+  path: models/model.joblib
+  # What the advice k needs besides the model: spread factor and capacity per hotel.
+  advice_path: models/advice.json
+  # Ties model, advice, config and data to one run. src.predict stops if they do not belong
+  # together. See src/serving/manifest.py.
+  manifest_path: models/manifest.json
+  # joblib compression of the model file: 254 -> 79 KB, loading +6%
+  # (results/software/artifact.csv).
   compress: 3
-  # Voor het toeval in boosting. Zelfde seed, zelfde model.
+  # For the randomness in boosting. Same seed, same model.
   seed: 42
   logreg:
     max_iter: 1000
-    # Met de standaard (1e-4) stopt de solver vóór het optimum, en hangt het resultaat af van
-    # de machine (MAE op de test 5,135 tegenover 5,113 voor logreg met land). Met 1e-6 is de
-    # oplossing stabiel: tussen machines verschilt de MAE minder dan 0,001, afgerond in de tabellen
-    # niets; 1e-8 verschilt minder dan 0,001 in MAE. Niet afgesteld op de score.
+    # With the default (1e-4) the solver stops before the optimum, and the result depends on the
+    # machine (MAE on the test set 5.135 against 5.113 for logreg with country). With 1e-6 the
+    # solution is stable: between machines the MAE differs by less than 0.001, nothing in the
+    # rounded tables; 1e-8 differs by less than 0.001 in MAE. Not tuned on the score.
     tol: 1.0e-6
   boosting:
-    # Eerst 200. 100 is op de validatie aantoonbaar beter (MAE per nacht, bootstrap): zie
-    # experimenten.csv en docs/verantwoording.md. De rest is niet afgesteld.
+    # First 200. 100 is demonstrably better on the validation set (MAE per night, bootstrap): see
+    # experiments.csv and docs/justification.md. The rest is not tuned.
     max_iter: 100
     learning_rate: 0.05
     max_leaf_nodes: 15
     min_samples_leaf: 100
     l2_regularization: 1.0
-  # Alleen voor de complexiteitsladder (src/onderzoek/robuustheid.py): een bos als extra modelklasse.
+  # Only for the complexity ladder (src/research/robustness.py): a forest as an extra model class.
   randomforest:
     n_estimators: 300
     min_samples_leaf: 50
     max_features: sqrt
-  # De ML-poort op de AUC: op de validatie minstens dit. Zonder land: logreg 0,63, boosting 0,69.
-  # De andere poorten (MAE onder de vuistregel, ijking, risico per hotel, software) staan in
-  # src/poorten.py en bij `poorten:` hierboven; het overzicht in docs/model.md.
+  # The ML gate on the AUC: at least this on validation. Without country: logreg 0.63, boosting
+  # 0.69. The other gates (MAE below the rule of thumb, calibration, risk per hotel, software)
+  # are in src/gates.py and under `gates:` above; docs/model.md gives the overview.
   minimum_auc: 0.60

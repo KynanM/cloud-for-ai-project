@@ -19,7 +19,7 @@ krijgt een **422** met per veld wat er mis is (Pydantic, daarna Pandera); een ve
 besliscontract een 422 met een reden (`as_of_niet_contract_a`, `geen_portefeuille`, ...). Boekingen
 waarop het model nooit getraind is (Non Refund, `lead_time` onder 30, `adr` ≥ 1 000) tellen niet
 mee en staan met hun reden in het antwoord. 35 foutgevallen, via de API én de opdrachtregel:
-35 van 35 juist, nooit een traceback (`resultaten/software/foutgedrag.csv`). Geen secrets: de
+35 van 35 juist, nooit een traceback (`results/software/error_behaviour.csv`). Geen secrets: de
 API heeft er geen nodig, het deploytoken staat alleen als GitHub-secret.
 
 ## 2. Inferentiemodus: batch
@@ -53,7 +53,7 @@ begrenzen de complexiteit. Twee optimalisaties zijn gemeten en overgenomen (éé
 −26 %; één nacht optellen zonder uitrollen: −52 % geheugen); compilatie, quantization en een GPU
 zijn met een meting afgewezen (`docs/optimalisaties.md`).
 
-**Kost** (`docs/kosten.md`): 0,07 CPU-seconden per advies. Lokaal 0,04 € per maand, bijna alles
+**Kost** (`docs/costs.md`): 0,07 CPU-seconden per advies. Lokaal 0,04 € per maand, bijna alles
 stilstand. **Bij 100 keer meer verkeer** (100 verzoeken per dag) verandert er niets wezenlijks:
 op Cloud Run 0,006 € per maand, binnen de gratis tier 0 €; de Hugging Face Space is gratis. De
 echte kost zit in mensen: beheer en hertraining.
@@ -66,7 +66,7 @@ nodig hebben); de publieke URL op een Hugging Face Space met hetzelfde image
 tegenover 2 776 MB in één stage. **Kleinste infrastructuur** die de grens haalt: 0,5 vCPU en 512 MB
 (p95 259 ms, 100 000 boekingen zonder geheugentekort), zo ingesteld in `compose.yaml`.
 
-**Als het druk wordt** (`resultaten/serving/belasting.csv`): één container van 0,5 vCPU houdt
+**Als het druk wordt** (`results/serving/load.csv`): één container van 0,5 vCPU houdt
 2 verzoeken per seconde binnen de grens; bij 4 per seconde groeit de wachtrij (p95 6,8 s), bij 8
 lopen verzoeken in time-out (55 %). **Wat eerst breekt is de latency, daarna de foutrate; het
 geheugen nooit.** Horizontaal schalen (les 06 p. 19) met `--scale api=4` achter nginx houdt 8 per

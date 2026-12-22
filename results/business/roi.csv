@@ -1,0 +1,4 @@
+scenario,delta_euro_per_full_night,full_nights_per_month,gross_eur_per_month,infrastructure_eur_per_month,maintenance_eur_per_month,net_eur_per_month,one_off_eur,payback_time_months,source_delta,source_full_nights,source_infrastructure,source_maintenance_and_rate
+pessimistic,-140.50,21.53,-3024.97,0.04,960,-3985.01,7200,inf,"gemeten op de validatie, scenario uit business_scenario.csv",gemeten: bezetting in de training,gemeten (results/serving/costs.json),aangenomen (configs/roi.yaml)
+basis,158.07,21.53,3403.22,0.04,480,2923.18,7200,2.46,"gemeten op de validatie, scenario uit business_scenario.csv",gemeten: bezetting in de training,gemeten (results/serving/costs.json),aangenomen (configs/roi.yaml)
+optimistic,453.47,21.53,9762.92,0.04,240,9522.88,7200,0.76,"gemeten op de validatie, scenario uit business_scenario.csv",gemeten: bezetting in de training,gemeten (results/serving/costs.json),aangenomen (configs/roi.yaml)

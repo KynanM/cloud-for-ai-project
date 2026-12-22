@@ -1,7 +1,7 @@
-"""Het model trainen, evalueren en wegschrijven.
+"""Train, evaluate and save the model.
 
 python -m src.train
-python -m src.train --config een/andere/config.yaml
+python -m src.train --config path/to/other/config.yaml
 """
 
 import argparse
@@ -27,373 +27,385 @@ from sklearn.preprocessing import (
     StandardScaler,
 )
 
-from .baseline import Vuistregel, maak_vuistregel
-from .config import PROJECT, invoerkolommen, laad_config
-from .data import aankomstdatum, bereid_voor, laad_data, stop_bij_fout
-from .folds import embargo_einde  # één formule voor de split en de rolling-origin-folds
-from .kansen import voorspel
-from .kenmerken import als_tekst, land_als_groep
-from .logboek import zet_logging_op
-from .nachten import (
-    alleen_volledig,
-    beoordeel,
-    bezetting,
-    capaciteit,
-    dekking,
-    per_nacht,
-    spreidingsfactor,
+from .baseline import RuleOfThumb, make_rule_of_thumb
+from .config import PROJECT, input_columns, load_config
+from .data import arrival_date, load_data, prepare, stop_on_error
+from .features import country_as_group, to_text
+from .folds import embargo_end  # one formula for the split and the rolling-origin folds
+from .gates import ml_gates, policy_gates, to_dicts
+from .logbook import set_up_logging
+from .nights import (
+    assess,
+    capacity,
+    coverage,
+    dispersion_factor,
+    occupancy,
+    only_complete,
+    per_night,
 )
-from .poorten import als_dicts, beleidspoorten, ml_poorten
-from .serving.manifest import bestand_hash as manifest_hash
-from .serving.vrijgave import bereid_serving_voor
+from .probabilities import predict_probabilities
+from .serving.manifest import file_hash as manifest_hash
+from .serving.release import prepare_serving
 
-# Met `python -m` heet deze module "__main__". __spec__.name blijft de echte naam, zodat
-# de logregels altijd zeggen uit welke module ze komen.
+# With `python -m` this module is called "__main__". __spec__.name keeps the real name, so the
+# log lines always say which module they come from.
 logger = logging.getLogger(__spec__.name if __name__ == "__main__" else __name__)
 
-# Wat bouw_pijplijn() teruggeeft: een scikit-learn-pijplijn, of de vuistregel.
-Model = Pipeline | Vuistregel
+# What build_pipeline() returns: a scikit-learn pipeline, or the rule of thumb.
+Model = Pipeline | RuleOfThumb
 
 
-def voorbewerking(cfg: dict, numeriek, encoder) -> ColumnTransformer:
-    """Numeriek, categorisch en eventueel het land. Elke kolom die niet genoemd wordt, valt weg."""
-    stappen = [
-        ("num", numeriek, cfg["features"]["numeriek"]),
+def preprocessing(cfg: dict, numeric, encoder) -> ColumnTransformer:
+    """Numeric, categorical and optionally the country. Every column not named here is dropped."""
+    steps = [
+        ("num", numeric, cfg["features"]["numeric"]),
         (
             "cat",
-            Pipeline([("tekst", FunctionTransformer(als_tekst)), ("encoder", encoder)]),
-            cfg["features"]["categorisch"],
+            Pipeline([("text", FunctionTransformer(to_text)), ("encoder", encoder)]),
+            cfg["features"]["categorical"],
         ),
     ]
-    if cfg["features"]["gebruik_land"]:
-        land = Pipeline(
-            [("groep", FunctionTransformer(land_als_groep)), ("encoder", clone(encoder))]
+    if cfg["features"]["use_country"]:
+        country = Pipeline(
+            [("group", FunctionTransformer(country_as_group)), ("encoder", clone(encoder))]
         )
-        stappen.append(("land", land, ["country"]))
-    return ColumnTransformer(stappen)
+        steps.append(("country", country, ["country"]))
+    return ColumnTransformer(steps)
 
 
 def logreg(cfg: dict) -> Pipeline:
-    """Logistische regressie, met invullen en schalen van de getallen en one-hot voor de rest."""
-    numeriek = Pipeline(
-        [("invullen", SimpleImputer(strategy="median")), ("schalen", StandardScaler())]
-    )
+    """Logistic regression, with imputing and scaling of the numbers and one-hot for the rest."""
+    numeric = Pipeline([("impute", SimpleImputer(strategy="median")), ("scale", StandardScaler())])
     encoder = OneHotEncoder(handle_unknown="ignore")
     model = LogisticRegression(**cfg["model"]["logreg"])
-    return Pipeline([("voorbewerking", voorbewerking(cfg, numeriek, encoder)), ("model", model)])
+    return Pipeline([("preprocessing", preprocessing(cfg, numeric, encoder)), ("model", model)])
 
 
 def boosting(cfg: dict) -> Pipeline:
-    """HistGradientBoostingClassifier, met de categorieën als categorieën.
+    """HistGradientBoostingClassifier, with the categories as categories.
 
-    Bomen hoeven niet geschaald te worden, en kunnen zelf met lege waarden om. Een categorie die
-    het model nooit zag, wordt leeg.
+    Trees do not need scaling and handle empty values themselves. A category the model never saw
+    becomes empty.
     """
     encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=np.nan)
-    aantal_categorisch = len(cfg["features"]["categorisch"]) + cfg["features"]["gebruik_land"]
-    categorisch = [False] * len(cfg["features"]["numeriek"]) + [True] * aantal_categorisch
+    n_categorical = len(cfg["features"]["categorical"]) + cfg["features"]["use_country"]
+    categorical = [False] * len(cfg["features"]["numeric"]) + [True] * n_categorical
     model = HistGradientBoostingClassifier(
         **cfg["model"]["boosting"],
-        categorical_features=categorisch,
-        # Geen vroege stop: die houdt een willekeurig stuk van de training apart.
+        categorical_features=categorical,
+        # No early stopping: it sets aside a random part of the training set.
         early_stopping=False,
         random_state=cfg["model"]["seed"],
     )
     return Pipeline(
-        [("voorbewerking", voorbewerking(cfg, "passthrough", encoder)), ("model", model)]
+        [("preprocessing", preprocessing(cfg, "passthrough", encoder)), ("model", model)]
     )
 
 
 def randomforest(cfg: dict) -> Pipeline:
-    """Alleen voor de complexiteitsladder (src.onderzoek.robuustheid). Voorbewerking als boosting.
+    """Only for the complexity ladder (src.research.robustness). Preprocessing as in boosting.
 
-    scikit-learn-bossen kunnen sinds 1.4 met lege waarden om.
+    scikit-learn forests handle empty values since 1.4.
     """
     encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=np.nan)
     model = RandomForestClassifier(
         **cfg["model"]["randomforest"], random_state=cfg["model"]["seed"], n_jobs=1
     )
     return Pipeline(
-        [("voorbewerking", voorbewerking(cfg, "passthrough", encoder)), ("model", model)]
+        [("preprocessing", preprocessing(cfg, "passthrough", encoder)), ("model", model)]
     )
 
 
-# Elke waarde van `model.soort`, met de functie die het model bouwt
-SOORTEN = {
-    "vuistregel": maak_vuistregel,
+# Every value of `model.kind`, with the function that builds the model
+KINDS = {
+    "rule_of_thumb": make_rule_of_thumb,
     "logreg": logreg,
     "boosting": boosting,
     "randomforest": randomforest,
 }
 
 
-def bouw_pijplijn(cfg: dict) -> Model:
-    """Het model uit `model.soort`. Alles wat iets leert uit de data zit ín de pijplijn.
+def build_pipeline(cfg: dict) -> Model:
+    """The model from `model.kind`. Everything that learns from the data is inside the pipeline.
 
-    vuistregel  de baseline: het percentage per hotel, segment en lead time (src/baseline.py)
-    logreg      logistische regressie, met schalen en one-hot
-    boosting    HistGradientBoostingClassifier, met de categorieën als categorieën
+    rule_of_thumb  the baseline: the rate per hotel, segment and lead time (src/baseline.py)
+    logreg         logistic regression, with scaling and one-hot
+    boosting       HistGradientBoostingClassifier, with the categories as categories
     """
-    soort = cfg["model"]["soort"]
-    if soort not in SOORTEN:
+    kind = cfg["model"]["kind"]
+    if kind not in KINDS:
         raise ValueError(
-            f"Onbekend model.soort {soort!r}: kies vuistregel, logreg, boosting of randomforest"
+            f"Unknown model.kind {kind!r}: choose rule_of_thumb, logreg, boosting or randomforest"
         )
-    return SOORTEN[soort](cfg)
+    return KINDS[kind](cfg)
 
 
-def grenzen(cfg: dict) -> dict[str, pd.Timestamp]:
-    """De datums van de split, met het embargo uitgerekend. Begin en einde zijn inbegrepen.
+def limits(cfg: dict) -> dict[str, pd.Timestamp]:
+    """The dates of the split, with the embargo worked out. Begin and end are inclusive.
 
-    Een boeking mag alleen in de training als haar afloop gekend is op het eerste beslismoment
-    van de periode erna. Dat beslismoment ligt `horizon_dagen` vóór de eerste aankomst: op
-    2 december beslis je voor 1 januari. Een no-show ken je pas de dag na de aankomst, vandaar
-    de extra dag. Zo eindigt de training op 30-11-2016 en de hertraining op 28-02-2017.
+    A booking may only be in the training set if its outcome is known at the first decision date
+    of the next period. That decision date is `horizon_days` before the first arrival: on
+    2 December you decide for 1 January. A no-show is only known the day after the arrival, hence
+    the extra day. So training ends on 30-11-2016 and retraining on 28-02-2017.
     """
     s = cfg["split"]
-    g = {sleutel: pd.Timestamp(s[sleutel]) for sleutel in s}
-    g["training_einde"] = embargo_einde(g["validatie_start"], cfg)
-    g["hertraining_einde"] = embargo_einde(g["test_start"], cfg)
+    g = {key: pd.Timestamp(s[key]) for key in s}
+    g["training_end"] = embargo_end(g["validation_start"], cfg)
+    g["retraining_end"] = embargo_end(g["test_start"], cfg)
 
-    volgorde = ["validatie_start", "validatie_einde", "test_start", "test_einde"]
-    if any(g[a] >= g[b] for a, b in pairwise(volgorde)):
-        raise ValueError(f"De periodes in de config staan niet na elkaar: {s}")
+    order = ["validation_start", "validation_end", "test_start", "test_end"]
+    if any(g[a] >= g[b] for a, b in pairwise(order)):
+        raise ValueError(f"The periods in the config are not consecutive: {s}")
     return g
 
 
 def splits(df: pd.DataFrame, cfg: dict) -> dict[str, pd.DataFrame]:
-    """Training, validatie, hertraining en test, op aankomstdatum. Geen toeval.
+    """Training, validation, retraining and test, on arrival date. Nothing random.
 
-    De hertraining overlapt met de validatie: als het model gekozen is, mag het hotel ook de
-    recentste data gebruiken. Met de test overlapt niets.
+    Retraining overlaps with validation: once the model is chosen, the hotel may use the most
+    recent data too. Nothing overlaps with the test set.
     """
-    g = grenzen(cfg)
-    aankomst = aankomstdatum(df)
+    g = limits(cfg)
+    arrival = arrival_date(df)
     return {
-        "training": df[aankomst <= g["training_einde"]],
-        "validatie": df[aankomst.between(g["validatie_start"], g["validatie_einde"])],
-        "hertraining": df[aankomst <= g["hertraining_einde"]],
-        "test": df[aankomst.between(g["test_start"], g["test_einde"])],
+        "training": df[arrival <= g["training_end"]],
+        "validation": df[arrival.between(g["validation_start"], g["validation_end"])],
+        "retraining": df[arrival <= g["retraining_end"]],
+        "test": df[arrival.between(g["test_start"], g["test_end"])],
     }
 
 
-def kenmerken_en_label(deel: pd.DataFrame, cfg: dict) -> tuple[pd.DataFrame, pd.Series]:
-    """X en y voor scikit-learn: alleen de invoerkolommen uit de config, en het label."""
-    return deel[invoerkolommen(cfg)], deel[cfg["doel"]]
+def features_and_label(part: pd.DataFrame, cfg: dict) -> tuple[pd.DataFrame, pd.Series]:
+    """X and y for scikit-learn: only the input columns from the config, and the label."""
+    return part[input_columns(cfg)], part[cfg["target"]]
 
 
-def fit_en_meet(train_deel: pd.DataFrame, meet_deel: pd.DataFrame, cfg: dict):
-    """Leer op `train_deel`, geef het model en zijn AUC op `meet_deel` terug."""
-    pijplijn = bouw_pijplijn(cfg).fit(*kenmerken_en_label(train_deel, cfg))
-    return pijplijn, roc_auc_score(meet_deel[cfg["doel"]], voorspel(pijplijn, meet_deel, cfg))
+def fit_and_measure(train_part: pd.DataFrame, measure_part: pd.DataFrame, cfg: dict):
+    """Fit on `train_part`, return the model and its AUC on `measure_part`."""
+    pipeline = build_pipeline(cfg).fit(*features_and_label(train_part, cfg))
+    return pipeline, roc_auc_score(
+        measure_part[cfg["target"]], predict_probabilities(pipeline, measure_part, cfg)
+    )
 
 
-def train(df: pd.DataFrame, cfg: dict, delen: dict | None = None) -> tuple[Model, float]:
-    """Train op de training, geef het model en de AUC op de validatie terug. Hierop kies je.
+def train(df: pd.DataFrame, cfg: dict, parts: dict | None = None) -> tuple[Model, float]:
+    """Train on the training set, return the model and the validation AUC. You choose on this.
 
-    `delen`: de uitkomst van splits(), als de aanroeper die al heeft.
+    `parts`: the result of splits(), if the caller already has it.
     """
-    delen = delen or splits(df, cfg)
-    return fit_en_meet(delen["training"], delen["validatie"], cfg)
+    parts = parts or splits(df, cfg)
+    return fit_and_measure(parts["training"], parts["validation"], cfg)
 
 
-def hertrain(df: pd.DataFrame, cfg: dict, delen: dict | None = None) -> tuple[Model, float]:
-    """Train opnieuw op de hertraining en meet één keer op de test. Alleen om te rapporteren."""
-    delen = delen or splits(df, cfg)
-    return fit_en_meet(delen["hertraining"], delen["test"], cfg)
+def retrain(df: pd.DataFrame, cfg: dict, parts: dict | None = None) -> tuple[Model, float]:
+    """Train again on the retraining set and measure once on the test set. Only to report."""
+    parts = parts or splits(df, cfg)
+    return fit_and_measure(parts["retraining"], parts["test"], cfg)
 
 
-def nachten_van(
-    model: Model, deel: pd.DataFrame, begin, einde, cfg: dict, alle: pd.DataFrame | None = None
+def nights_from(
+    model: Model,
+    part: pd.DataFrame,
+    begin,
+    end,
+    cfg: dict,
+    all_bookings: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Voorspel en tel per hotel-nacht, tussen begin en einde.
+    """Predict and count per hotel-night, between begin and end.
 
-    Met `alle` (alle actieve boekingen) vallen de nachten weg waarvan de portefeuille
-    onvolledig is: gasten die vóór `begin` aankwamen en dan nog blijven. Zie
-    `evaluatie.min_dekking` in de config en `dekking()` in src/nachten.py.
+    With `all_bookings` (all active bookings) the nights with an incomplete portfolio are left
+    out: guests who arrived before `begin` and still stay. See `evaluation.min_coverage` in the
+    config and `coverage()` in src/nights.py.
     """
-    return volledige_nachten(deel, voorspel(model, deel, cfg), begin, einde, cfg, alle)
+    return complete_nights(
+        part, predict_probabilities(model, part, cfg), begin, end, cfg, all_bookings
+    )
 
 
-def volledige_nachten(
-    deel: pd.DataFrame, kansen, begin, einde, cfg: dict, alle: pd.DataFrame | None = None
+def complete_nights(
+    part: pd.DataFrame,
+    probabilities,
+    begin,
+    end,
+    cfg: dict,
+    all_bookings: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Tel kansen per hotel-nacht; met `alle` alleen de nachten met een volledige portefeuille."""
-    nachten = per_nacht(deel, kansen, cfg, begin, einde)
-    if alle is None:
-        return nachten
-    return alleen_volledig(nachten, dekking(alle, begin, einde), cfg["evaluatie"]["min_dekking"])
+    """Count probabilities per hotel-night; with `all_bookings` only complete portfolios."""
+    nights = per_night(part, probabilities, cfg, begin, end)
+    if all_bookings is None:
+        return nights
+    return only_complete(
+        nights, coverage(all_bookings, begin, end), cfg["evaluation"]["min_coverage"]
+    )
 
 
-def mae(nachten: pd.DataFrame) -> float:
-    """De ML-metriek: gemiddelde |verwacht - echt aantal annulaties| per hotel-nacht."""
-    return float((nachten["verwacht"] - nachten["echt"]).abs().mean())
+def mae(nights: pd.DataFrame) -> float:
+    """The ML metric: mean |expected - actual number of cancellations| per hotel-night."""
+    return float((nights["expected"] - nights["actual"]).abs().mean())
 
 
-def valideer(df: pd.DataFrame, cfg: dict, delen: dict | None = None) -> dict:
-    """Alles wat op de validatie gemeten wordt: de poorten, en de spreidingsfactor per hotel.
+def validate(df: pd.DataFrame, cfg: dict, parts: dict | None = None) -> dict:
+    """Everything that is measured on the validation set: the gates and the spread factor.
 
-    auc, mae          van het model, getraind op de training
-    mae_vuistregel    van de vuistregel, op dezelfde nachten
-    factor            de spreidingsfactor per hotel, voor het advies k
+    auc, mae           of the model, trained on the training set
+    mae_rule_of_thumb  of the rule of thumb, on the same nights
+    factor             the spread factor per hotel, for the advice k
     """
-    delen = delen or splits(df, cfg)
-    g = grenzen(cfg)
-    model, auc = train(df, cfg, delen)
-    vuistregel = maak_vuistregel(cfg).fit(*kenmerken_en_label(delen["training"], cfg))
-    meet = (delen["validatie"], g["validatie_start"], g["validatie_einde"], cfg, df)
-    nachten = nachten_van(model, *meet)
+    parts = parts or splits(df, cfg)
+    g = limits(cfg)
+    model, auc = train(df, cfg, parts)
+    rule_of_thumb = make_rule_of_thumb(cfg).fit(*features_and_label(parts["training"], cfg))
+    measure = (parts["validation"], g["validation_start"], g["validation_end"], cfg, df)
+    nights = nights_from(model, *measure)
     return {
         "auc": auc,
-        "mae": mae(nachten),
-        "mae_vuistregel": mae(nachten_van(vuistregel, *meet)),
-        "factor": spreidingsfactor(nachten),
-        "nachten": nachten,
+        "mae": mae(nights),
+        "mae_rule_of_thumb": mae(nights_from(rule_of_thumb, *measure)),
+        "factor": dispersion_factor(nights),
+        "nights": nights,
     }
 
 
-# Een gefaalde poort in gewone woorden. De andere krijgen Poort.tekst().
-MELDINGEN = {
-    "AUC": "AUC {p.waarde:.3f} ligt onder het minimum {p.grens}",
-    "MAE per hotel-nacht": (
-        "MAE {p.waarde:.2f} is niet lager dan die van de vuistregel ({p.grens:.2f})"
+# A failed gate in plain words. The others get Gate.text().
+MESSAGES = {
+    "AUC": "AUC {p.value:.3f} is below the minimum {p.limit}",
+    "MAE per hotel-night": (
+        "MAE {p.value:.2f} is not lower than that of the rule of thumb ({p.limit:.2f})"
     ),
 }
 
 
-def controleer_poorten(lijst: list, poorten: bool) -> None:
-    """Log elke poort; stop als er één faalt (tenzij de poorten overgeslagen worden)."""
-    for poort in lijst:
-        (logger.info if poort.geslaagd else logger.error)("Poort %s", poort.tekst())
-    gefaald = [p for p in lijst if not p.geslaagd]
-    if gefaald and poorten:
-        regels = [MELDINGEN.get(p.naam, "{t}").format(p=p, t=p.tekst()) for p in gefaald]
-        melding = "Niet weggeschreven. Gefaalde poort(en):\n  " + "\n  ".join(regels)
-        logger.error(melding)
-        raise SystemExit(melding)
+def check_gates(items: list, gates: bool) -> None:
+    """Log every gate; stop if one fails (unless the gates are skipped)."""
+    for gate in items:
+        (logger.info if gate.passed else logger.error)("Gate %s", gate.text())
+    failed = [p for p in items if not p.passed]
+    if failed and gates:
+        lines = [MESSAGES.get(p.name, "{t}").format(p=p, t=p.text()) for p in failed]
+        message = "Not saved. Failed gate(s):\n  " + "\n  ".join(lines)
+        logger.error(message)
+        raise SystemExit(message)
 
 
-def log_delen(df: pd.DataFrame, delen: dict, cfg: dict) -> None:
-    """Omvang, periode en basiskans van elk deel in de log, zodat een verschoven split opvalt."""
+def log_parts(df: pd.DataFrame, parts: dict, cfg: dict) -> None:
+    """Size, period and base rate of every part in the log, so a shifted split stands out."""
     logger.info(
-        "%d boekingen actief op het beslismoment, basiskans %.1f%%",
+        "%d bookings active at the decision date, base rate %.1f%%",
         len(df),
-        100 * df[cfg["doel"]].mean(),
+        100 * df[cfg["target"]].mean(),
     )
-    for naam, deel in delen.items():
-        aankomst = aankomstdatum(deel)
+    for name, part in parts.items():
+        arrival = arrival_date(part)
         logger.info(
-            "  %-12s%7d boekingen, aankomst %s tot %s, basiskans %.1f%%",
-            naam,
-            len(deel),
-            f"{aankomst.min():%d-%m-%Y}",
-            f"{aankomst.max():%d-%m-%Y}",
-            100 * deel[cfg["doel"]].mean(),
+            "  %-12s%7d bookings, arrival %s to %s, base rate %.1f%%",
+            name,
+            len(part),
+            f"{arrival.min():%d-%m-%Y}",
+            f"{arrival.max():%d-%m-%Y}",
+            100 * part[cfg["target"]].mean(),
         )
 
 
-def keur_op_validatie(
-    df: pd.DataFrame, ruw: pd.DataFrame, delen: dict, cfg: dict, poorten: bool
+def approve_on_validation(
+    df: pd.DataFrame, raw: pd.DataFrame, parts: dict, cfg: dict, gates: bool
 ) -> tuple[dict, dict, pd.DataFrame, list]:
-    """Meet op de validatie en stop bij een gefaalde ML- of beleidspoort, vóór het hertrainen.
+    """Measure on the validation set and stop at a failed ML or policy gate, before retraining.
 
-    Geeft de metingen, de capaciteit per hotel, de beoordeling per hotel en de poorten terug.
+    Returns the measurements, the capacity per hotel, the assessment per hotel and the gates.
     """
-    soort = cfg["model"]["soort"]
-    land = ", met land" if cfg["features"]["gebruik_land"] else ", zonder land"
-    logger.info("Model: %s%s", soort, "" if soort == "vuistregel" else land)
-    v = valideer(df, cfg, delen)
+    kind = cfg["model"]["kind"]
+    country = ", with country" if cfg["features"]["use_country"] else ", without country"
+    logger.info("Model: %s%s", kind, "" if kind == "rule_of_thumb" else country)
+    v = validate(df, cfg, parts)
     logger.info(
-        "Validatie: AUC %.3f, MAE per hotel-nacht %.2f (vuistregel %.2f)",
+        "Validation: AUC %.3f, MAE per hotel-night %.2f (rule of thumb %.2f)",
         v["auc"],
         v["mae"],
-        v["mae_vuistregel"],
+        v["mae_rule_of_thumb"],
     )
-    bezet = bezetting(ruw)
-    cap = capaciteit(bezet, grenzen(cfg)["training_einde"], cfg["advies"]["capaciteit_percentiel"])
-    per_hotel = beoordeel(v["nachten"], v["factor"], cap, bezet, cfg)
-    lijst = ml_poorten(v, per_hotel, cfg) + beleidspoorten(per_hotel, cfg)
-    if not poorten:
-        logger.warning("Poorten overgeslagen: alleen voor metingen, nooit publiceren.")
-    controleer_poorten(lijst, poorten)
-    return v, cap, per_hotel, lijst
+    occupied = occupancy(raw)
+    cap = capacity(occupied, limits(cfg)["training_end"], cfg["advice"]["capacity_percentile"])
+    per_hotel = assess(v["nights"], v["factor"], cap, occupied, cfg)
+    items = ml_gates(v, per_hotel, cfg) + policy_gates(per_hotel, cfg)
+    if not gates:
+        logger.warning("Gates skipped: only for measurements, never publish this model.")
+    check_gates(items, gates)
+    return v, cap, per_hotel, items
 
 
-def adviesinstellingen(run_id: str, v: dict, cap: dict, cfg: dict) -> dict:
-    """Wat het advies k naast het model nodig heeft: de spreidingsfactor en de capaciteit."""
+def advice_settings(run_id: str, v: dict, cap: dict, cfg: dict) -> dict:
+    """What the advice k needs besides the model: the spread factor and the capacity."""
     return {
         "run_id": run_id,
-        "model": cfg["model"]["soort"],
-        "gebruik_land": cfg["features"]["gebruik_land"],
+        "model": cfg["model"]["kind"],
+        "use_country": cfg["features"]["use_country"],
         "factor": v["factor"],
-        "capaciteit": cap,
+        "capacity": cap,
     }
 
 
-def schrijf_weg(model: Model, manifest: dict, advies: dict, cfg: dict) -> None:
-    """Model, advies en manifest naar de paden uit de config; het manifest bindt ze met hashes."""
-    cfg["model"]["pad"].parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(model, cfg["model"]["pad"], compress=cfg["model"]["compress"])
-    cfg["model"]["advies_pad"].write_text(json.dumps(advies, indent=2), encoding="utf-8")
-    manifest["bestanden"] = {
-        "model": manifest_hash(cfg["model"]["pad"]),
-        "advies": manifest_hash(cfg["model"]["advies_pad"]),
+def save_model(model: Model, manifest: dict, advice: dict, cfg: dict) -> None:
+    """Model, advice and manifest to the paths in the config; the manifest ties them with hashes."""
+    cfg["model"]["path"].parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(model, cfg["model"]["path"], compress=cfg["model"]["compress"])
+    cfg["model"]["advice_path"].write_text(json.dumps(advice, indent=2), encoding="utf-8")
+    manifest["files"] = {
+        "model": manifest_hash(cfg["model"]["path"]),
+        "advice": manifest_hash(cfg["model"]["advice_path"]),
     }
-    cfg["model"]["manifest_pad"].write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    logger.info("Model weggeschreven naar %s", cfg["model"]["pad"])
-    logger.info("Spreidingsfactor en capaciteit weggeschreven naar %s", cfg["model"]["advies_pad"])
-    logger.info(
-        "Manifest (run %s) weggeschreven naar %s", manifest["run_id"], cfg["model"]["manifest_pad"]
-    )
+    cfg["model"]["manifest_path"].write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    logger.info("Model saved to %s", cfg["model"]["path"])
+    logger.info("Spread factor and capacity saved to %s", cfg["model"]["advice_path"])
+    logger.info("Manifest (run %s) saved to %s", manifest["run_id"], cfg["model"]["manifest_path"])
 
 
-def bouw_en_bewaar(ruw: pd.DataFrame, cfg: dict, poorten: bool = True) -> dict:
-    """Van de ruwe export naar een weggeschreven model en advies, als het door de poorten komt.
+def build_and_save(raw: pd.DataFrame, cfg: dict, gates: bool = True) -> dict:
+    """From the raw export to a saved model and advice, if it passes the gates.
 
-    Haalt het model één poort niet (ML, beleid of software, zie src/poorten.py), dan stopt het met
-    SystemExit en wordt er niets weggeschreven. Weggeschreven: het model, opnieuw getraind op de
-    hertraining, en wat het advies k nodig heeft (spreidingsfactor en capaciteit per hotel).
+    If the model fails one gate (ML, policy or software, see src/gates.py), this stops with
+    SystemExit and nothing is saved. Saved: the model, trained again on the retraining set, and
+    what the advice k needs (spread factor and capacity per hotel).
 
-    `poorten=False` slaat de poorten over, alleen om een model te meten dat ze niet haalt (de
-    vuistregel in de benchmarks); het manifest zegt dan `poorten_overgeslagen: true`.
+    `gates=False` skips the gates, only to measure a model that does not pass them (the rule of
+    thumb in the benchmarks); the manifest then says `gates_skipped: true`.
 
-    Deel 2: keur_op_validatie, hertrain en schrijf_weg. Deel 3 (les 06 en 10) voorbereid in
-    src/serving/vrijgave.py: de softwarepoort en het manifest met driftreferentie en -drempels.
-    Die stap blijft in de training: de CI, de publicatie, de API en de driftmeting steunen erop.
+    Part 2: approve_on_validation, retrain and save_model. Part 3 (lessons 06 and 10) is prepared
+    in src/serving/release.py: the software gate and the manifest with drift reference and
+    thresholds. That step stays in the training: the CI, the API and the drift monitoring use it.
     """
-    df = bereid_voor(ruw, cfg)
-    delen = splits(df, cfg)  # één keer: elke stap hieronder gebruikt dezelfde delen
-    log_delen(df, delen, cfg)
-    v, cap, per_hotel, lijst = keur_op_validatie(df, ruw, delen, cfg, poorten)
+    df = prepare(raw, cfg)
+    parts = splits(df, cfg)  # once: every step below uses the same parts
+    log_parts(df, parts, cfg)
+    v, cap, per_hotel, items = approve_on_validation(df, raw, parts, cfg, gates)
 
-    model, test_auc = hertrain(df, cfg, delen)
-    logger.info("AUC op de test, na hertrainen: %.3f (alleen gerapporteerd)", test_auc)
-    # Deel 3: softwarepoort en manifest (src/serving/vrijgave.py); train keurt de poorten zelf
-    gemeten = {"delen": delen, "g": grenzen(cfg), "v": v, "cap": cap, "lijst": lijst}
-    gemeten["poorten"] = poorten
-    manifest, lijst = bereid_serving_voor(model, df, ruw, gemeten, cfg, controleer_poorten)
-    schrijf_weg(model, manifest, adviesinstellingen(manifest["run_id"], v, cap, cfg), cfg)
+    model, test_auc = retrain(df, cfg, parts)
+    logger.info("AUC on the test set, after retraining: %.3f (only reported)", test_auc)
+    # Part 3: software gate and manifest (src/serving/release.py); train checks the gates itself
+    measured = {"parts": parts, "g": limits(cfg), "v": v, "cap": cap, "items": items}
+    measured["gates"] = gates
+    manifest, items = prepare_serving(model, df, raw, measured, cfg, check_gates)
+    save_model(model, manifest, advice_settings(manifest["run_id"], v, cap, cfg), cfg)
     return {
-        **{k: w for k, w in v.items() if k != "nachten"},
+        **{k: w for k, w in v.items() if k != "nights"},
         "test_auc": test_auc,
         "run_id": manifest["run_id"],
-        "poorten": als_dicts(lijst),
+        "gates": to_dicts(items),
         "per_hotel": per_hotel,
     }
 
 
-@stop_bij_fout()
+@stop_on_error()
 def main(argv: list[str]) -> None:
-    """python -m src.train: lees config en data, train, en schrijf weg als de poorten slagen."""
-    parser = argparse.ArgumentParser(description="Train model.soort en schrijf het weg.")
+    """python -m src.train: read config and data, train, and save if the gates pass."""
+    parser = argparse.ArgumentParser(description="Train model.kind and save it.")
     parser.add_argument("--config", default=PROJECT / "configs" / "default.yaml")
     parser.add_argument(
-        "--zonder-poorten", action="store_true", help="alleen voor benchmarks: nooit publiceren"
+        "--without-gates", action="store_true", help="only for benchmarks: never publish"
     )
     args = parser.parse_args(argv)
-    cfg = laad_config(args.config)
-    zet_logging_op(cfg, "train")
-    bouw_en_bewaar(laad_data(cfg["data"]["pad"]), cfg, poorten=not args.zonder_poorten)
+    cfg = load_config(args.config)
+    set_up_logging(cfg, "train")
+    build_and_save(load_data(cfg["data"]["path"]), cfg, gates=not args.without_gates)
 
 
 if __name__ == "__main__":

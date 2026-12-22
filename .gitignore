@@ -217,23 +217,23 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Het model wordt gebouwd met python -m src.train, niet gecommit
+# The model is built with python -m src.train, not committed
 models/
 
-# Logbestanden van src.train, src.predict en src.evaluate. De logmap staat in de config
+# Log files of src.train, src.predict and src.evaluate. The log folder is set in the config
 logs/
 
-# Gegenereerde workloads voor de benchmarks (python -m benchmarks.workloads). Hashes in resultaten/software/workloads.json
+# Generated workloads for the benchmarks (python -m benchmarks.workloads). Hashes in results/software/workloads.json
 benchmarks/workloads/
 
-# MLflow (src/tracking.py): de trackingdatabase en de artefacten. Export in resultaten/runs.csv
+# MLflow (src/serving/tracking.py): the tracking database and the artifacts. Export in results/runs.csv
 mlflow.db
 mlartifacts/
 mlruns/
 
-# Lokale batchjob (compose, profiel job) en de alerts van src.monitoring
-invoer/
-uitvoer/
+# Local batch job (compose, profile job) and the alerts of src.serving.monitoring
+input_data/
+output/
 
 # Personal Claude Code settings
 .claude/settings.local.json

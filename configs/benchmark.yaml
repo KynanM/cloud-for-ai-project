@@ -1,65 +1,65 @@
-# De softwaremetriek, vooraf vastgelegd. Zie docs/softwaremetric.md.
+# The software metric, recorded in advance. See docs/softwaremetric.md.
 #
-# Vastgelegd op 19-11-2026, vóór de eerste meting. Niet aanpassen na het meten: wie een grens
-# verandert, schrijft in docs/softwaremetric.md waarom, en meet alles opnieuw.
+# Recorded on 19-11-2026, before the first measurement. Do not adjust after measuring: whoever
+# changes a limit writes the reason in docs/softwaremetric.md and measures everything again.
 
-# Les 06 p. 23, stap 1: eerst de infrastructuur vastleggen. Alle metingen gebeuren hierop,
-# behalve de experimenten die net de infrastructuur variëren (sizing).
-infrastructuur:
+# Lesson 06 p. 23, step 1: fix the infrastructure first. All measurements run on this, except
+# the experiments that vary the infrastructure itself (sizing).
+infrastructure:
   cpus: 1 # docker --cpus
-  geheugen: 1g # docker --memory
-  threads: # zelfde waarde in- en buiten de container
+  memory: 1g # docker --memory
+  threads: # the same value inside and outside the container
     OMP_NUM_THREADS: "1"
     OPENBLAS_NUM_THREADS: "1"
     MKL_NUM_THREADS: "1"
 
-metriek:
-  # Primair en bewakend: p95 van de latency van één adviesverzoek, over het hele pad
-  # (verzoek → validatie → scope → voorspellen → aggregeren → advies → antwoord), warm.
-  primair: p95_latency_ms
-  secundair:
+metric:
+  # Primary, and the constraint: p95 of the latency of one advice request, over the whole path
+  # (request → validation → scope → prediction → aggregation → advice → response), warm.
+  primary: p95_latency_ms
+  secondary:
     - p50_latency_ms
     - max_latency_ms
-    - koude_start_s
-    - piek_rss_mb
-    - fout_5xx_aandeel
+    - cold_start_s
+    - peak_rss_mb
+    - error_5xx_share
     - throughput_rps
-    - cpu_s_per_advies
+    - cpu_s_per_advice
 
 slo:
-  normaal:
-    p95_latency_ms: 1000 # bewakend: de grens bij elke modelkeuze
-    piek_rss_mb: 1024
-    fout_5xx_aandeel: 0.0
-    ongeldige_output: 0
-  koude_start_s: 60 # container start → eerste geslaagd antwoord
-  schaal_10k:
-    oom: false # geen grens op de latency, wel: mag niet crashen
+  normal:
+    p95_latency_ms: 1000 # the constraint for every choice of model
+    peak_rss_mb: 1024
+    error_5xx_share: 0.0
+    invalid_output: 0
+  cold_start_s: 60 # container start → first successful response
+  scale_10k:
+    oom: false # no limit on the latency, but it must not crash
 
-herhalingen:
-  warm: { opwarmen: 10, gemeten: 200 }
-  vers_proces: 30
-  koude_start: 20
-  vergelijking: 30 # per variant in een experiment, tenzij het experiment anders zegt
+repetitions:
+  warm: { warmup: 10, measured: 200 }
+  fresh_process: 30
+  cold_start: 20
+  comparison: 30 # per variant in an experiment, unless the experiment says otherwise
 
-# De adviesnacht voor alle workloads. In de testperiode, dus nooit gebruikt om te kiezen.
-nacht: 2017-05-15
+# The advice night for all workloads. In the test period, so never used to choose.
+night: 2017-05-15
 seed: 42
 
-# Workloads: zie benchmarks/workloads.py. Elke workload is een geldige portefeuille voor de
-# adviesnacht: boekingen uit de testperiode, actief op hun beslismoment, zonder label, met de
-# aankomst zo verschoven dat het verblijf de adviesnacht bevat. "normaal" is geen gekozen
-# getal: het is de mediaan van de werkelijke portefeuille van één adviesnacht (beide hotels)
-# over alle nachten van de testperiode.
+# Workloads: see benchmarks/workloads.py. Every workload is a valid portfolio for the advice
+# night: bookings from the test period, active at their decision date, without label, with the
+# arrival shifted so the stay includes the advice night. "normal" is not a chosen number: it is
+# the median of the real portfolio of one advice night (both hotels) over all nights of the test
+# period.
 workloads:
-  smoke: { bron: voorbeeld } # data/nieuwe_boekingen.csv
-  normaal: { n: mediaan } # mediaan van de echte portefeuilles
-  kort_verblijf: { n: mediaan, nachten_max: 2 }
-  lang_verblijf: { n: mediaan, nachten_min: 7 }
-  schaal_10k: { n: 10000 }
-  schaal_100k: { n: 100000 }
+  smoke: { source: example } # data/new_bookings.csv
+  normal: { n: median } # median of the real portfolios
+  short_stay: { n: median, nights_max: 2 }
+  long_stay: { n: median, nights_min: 7 }
+  scale_10k: { n: 10000 }
+  scale_100k: { n: 100000 }
 
-# CI-poort (benchmarks.gate): rumoerige gedeelde runners, dus relatief én absoluut.
+# CI gate (benchmarks.gate): noisy shared runners, hence relative and absolute.
 ci:
-  relatieve_marge: 1.5 # p95 ≤ referentie × 1,5
+  relative_margin: 1.5 # p95 ≤ reference × 1.5
   runs: 30

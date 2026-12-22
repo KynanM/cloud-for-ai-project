@@ -1,0 +1,15 @@
+# Taak 1.5 (E1). Vastgelegd vóór de meting.
+hypothesis: >
+  De opdrachtregel voorspelde twee keer dezelfde kansen: één keer in main(), één keer in
+  advise(). Eén keer voorspellen geeft exact hetzelfde advies en een lagere latency.
+baseline: "oud pad (commit 7328dda): schema, predict_probabilities(), daarna advise() dat opnieuw voorspelt"
+alternatives: ["nieuw pad: schema, één keer predict_probabilities(), advise_out_probabilities()"]
+metrics:
+  ml: "k en verwacht per hotel-nacht moeten identiek zijn"
+  software: "p50/p95 van de latency van de kern (zonder HTTP), 5 opwarm + 30 gemeten per workload"
+  business: "€ per volle nacht: identiek, want k is identiek"
+decision_rule: >
+  Overnemen als de uitvoer identiek is (assert). Het effect op de latency wordt gerapporteerd,
+  ook als het kleiner is dan 1 %.
+workloads: [normal, short_stay, long_stay, scale_10k]
+repetitions: { warmup: 5, measured: 30 }

@@ -1,0 +1,17 @@
+id,document,anchor,file,filter,column,operation,scale,decimals,behind
+risk-city-test-readme,README.md,City Hotel zit op de test op ,results/evaluation.csv,period=test&model=boosting without country&hotel=City Hotel,too_many,first,100,0, %
+risk-resort-test-readme,README.md,"(validatie 6 %), Resort op ",results/evaluation.csv,period=test&model=boosting without country&hotel=Resort Hotel,too_many,first,100,0, %
+risk-city-test-justification,docs/justification.md,boosting zit in City op 6 % (validatie) en **,results/evaluation.csv,period=test&model=boosting without country&hotel=City Hotel,too_many,first,100,0, %
+mae-boosting-validation,docs/justification.md,| **boosting** | **,results/evaluation.csv,period=validation&model=boosting without country&hotel=both,mae,first,1,2,
+core-p95-normal,docs/softwaremetric.md,| **normaal** | **358** | **1 478** | **64** | **,results/software/summary.csv,session=phase1&target=core&workload=normal,p95_ms,first,1,0,
+http-p95-normal,docs/softwaremetric.md,| **normaal** | **358** | **77** | **,results/software/summary.csv,session=phase2_http&target=http&workload=normal,p95_ms,first,1,0,
+container-p95,docs/softwaremetric.md,"| **multi-stage, slank** (`Dockerfile`) | 670 MB | 70 ms | **",results/serving/container.csv,image=overbooking:local,p95_ms,first,1,0, ms
+rolling-boosting,docs/justification.md,"| **MAE gemiddeld** | | 8,43 | 7,25 | **",results/audit/rolling_origin.csv,model=boosting&hotel=both,mae,mean,1,2,
+risk-resort-march,docs/justification.md,| Resort | **maart 2017** | **,results/audit/risk_per_group.csv,model=boosting&period=validation&hotel=Resort Hotel&month=2017-03,too_many,first,100,0, %
+complexity-max-p95,docs/justification.md,de zwaarste trede haalt ,results/audit/complexity.csv,,core_p95_ms,max,1,0, ms
+business-share,docs/business_roi.md,boosting ≥ vuistregel in **,results/audit/business_scenario.csv,period=validation,boosting_min_rule_of_thumb,share_ge_0,100,0, %
+spearman,docs/business_roi.md,**Spearman ρ = ,results/audit/metric_relation.csv,relation=MAE en € per volle nacht,spearman_rho,first,1,2,
+costs-100x,docs/costs.md,| **100× meer verkeer** | 100 | ,results/serving/costs.csv,scenario=100x meer verkeer,local_eur_per_month,first,1,2,
+mae-boosting-validation-readme,README.md,Het model zit gemiddeld **,results/evaluation.csv,period=validation&model=boosting without country&hotel=both,mae,first,1,2,**
+mae-rule_of_thumb-validation-readme,README.md,de vuistregel van de revenue manager **,results/evaluation.csv,period=validation&model=rule_of_thumb&hotel=both,mae,first,1,2,**
+container-p95-readme,README.md,Eén advies duurt in de container **,results/serving/container.csv,image=overbooking:local,p95_ms,first,1,0, ms

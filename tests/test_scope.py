@@ -1,7 +1,7 @@
 """De scope: training en voorspellen delen dezelfde grens van het toepassingsdomein.
 
-Taak 2.1 en 2.2. Getest: dezelfde predikaten als schoon_op(), elke reden apart, contract A
-voor het verzoek als geheel, en het beleid sluit_uit tegenover weiger.
+Taak 2.1 en 2.2. Getest: dezelfde predikaten als clean(), elke reden apart, contract A
+voor het verzoek als geheel, en het beleid exclude tegenover weiger.
 """
 
 import copy
@@ -9,125 +9,125 @@ import copy
 import pandas as pd
 import pytest
 
-from src.data import laad_data, schoon_op
+from src.data import clean, load_data
 from src.scope import (
-    REDENEN,
-    BuitenScopeError,
-    binnen_opschoning,
-    controleer_scope,
+    REASONS,
+    OutOfScopeError,
+    check_scope,
+    within_cleaning,
 )
 
-NACHT = pd.Timestamp("2017-08-15")
+NIGHT = pd.Timestamp("2017-08-15")
 AS_OF = pd.Timestamp("2017-07-16")
 
 
 @pytest.fixture(scope="module")
-def voorbeeld(cfg):
-    return laad_data(cfg["data"]["voorbeeld"], valideer_met=None)
+def example(cfg):
+    return load_data(cfg["data"]["example"], validate_with=None)
 
 
-def test_opschoning_en_scope_gebruiken_dezelfde_regels(ruw, cfg):
-    # Op de volledige export: schoon_op() houdt precies de rijen binnen de opschoning over
-    assert schoon_op(ruw, cfg).index.equals(ruw[binnen_opschoning(ruw, cfg)].index)
+def test_opschoning_en_scope_gebruiken_dezelfde_regels(raw, cfg):
+    # Op de volledige export: clean() houdt precies de rijen binnen de opschoning over
+    assert clean(raw, cfg).index.equals(raw[within_cleaning(raw, cfg)].index)
 
 
-def test_het_voorbeeld_valt_volledig_binnen_scope(voorbeeld, cfg):
-    binnen, uitgesloten = controleer_scope(voorbeeld, cfg, NACHT, AS_OF)
-    assert len(binnen) == len(voorbeeld)
-    assert uitgesloten.empty
+def test_het_voorbeeld_valt_volledig_binnen_scope(example, cfg):
+    within, excluded = check_scope(example, cfg, NIGHT, AS_OF)
+    assert len(within) == len(example)
+    assert excluded.empty
 
 
 @pytest.mark.parametrize(
-    ("kolom", "waarde", "reden"),
+    ("column", "value", "reason"),
     [
         ("deposit_type", "Non Refund", "non_refund"),
-        ("adr", -5.0, "adr_te_laag"),
-        ("adr", 0.0, "adr_te_laag"),
-        ("adr", 1500.0, "adr_te_hoog"),
-        ("lead_time", 10, "lead_time_onder_horizon"),
+        ("adr", -5.0, "adr_too_low"),
+        ("adr", 0.0, "adr_too_low"),
+        ("adr", 1500.0, "adr_too_high"),
+        ("lead_time", 10, "lead_time_below_horizon"),
     ],
 )
-def test_elke_reden_apart(voorbeeld, cfg, kolom, waarde, reden):
-    df = voorbeeld.copy()
-    df.loc[0, kolom] = waarde
-    binnen, uitgesloten = controleer_scope(df, cfg, NACHT, AS_OF)
-    assert len(binnen) == len(df) - 1
-    assert uitgesloten.to_dict(orient="records") == [{"rij": 0, "reden": reden}]
+def test_elke_reden_apart(example, cfg, column, value, reason):
+    df = example.copy()
+    df.loc[0, column] = value
+    within, excluded = check_scope(df, cfg, NIGHT, AS_OF)
+    assert len(within) == len(df) - 1
+    assert excluded.to_dict(orient="records") == [{"row": 0, "reason": reason}]
 
 
-def test_nul_nachten(voorbeeld, cfg):
-    df = voorbeeld.copy()
+def test_nul_nachten(example, cfg):
+    df = example.copy()
     df.loc[0, ["stays_in_weekend_nights", "stays_in_week_nights"]] = 0
-    _, uitgesloten = controleer_scope(df, cfg, NACHT, AS_OF)
-    assert uitgesloten["reden"].tolist() == ["nul_nachten"]
+    _, excluded = check_scope(df, cfg, NIGHT, AS_OF)
+    assert excluded["reason"].tolist() == ["zero_nights"]
 
 
-def test_een_boeking_buiten_de_nacht_telt_niet_mee_maar_is_niet_uitgesloten(voorbeeld, cfg):
+def test_een_boeking_buiten_de_nacht_telt_niet_mee_maar_is_niet_uitgesloten(example, cfg):
     # Een export bevat ook boekingen die later aankomen. Ze zijn geldig, alleen niet voor deze nacht
-    df = voorbeeld.copy()
+    df = example.copy()
     df.loc[0, ["arrival_date_month", "arrival_date_day_of_month"]] = ["August", 30]
-    binnen, uitgesloten = controleer_scope(df, cfg, NACHT, AS_OF)
-    assert len(binnen) == len(df)
-    assert uitgesloten.empty
+    within, excluded = check_scope(df, cfg, NIGHT, AS_OF)
+    assert len(within) == len(df)
+    assert excluded.empty
 
 
-def test_al_aangekomen_voor_het_beslismoment(voorbeeld, cfg):
-    df = voorbeeld.copy()
+def test_al_aangekomen_voor_het_beslismoment(example, cfg):
+    df = example.copy()
     df.loc[0, ["arrival_date_month", "arrival_date_day_of_month"]] = ["July", 1]
     df.loc[0, ["stays_in_weekend_nights", "stays_in_week_nights"]] = [10, 40]
-    _, uitgesloten = controleer_scope(df, cfg, NACHT, AS_OF)
-    assert uitgesloten["reden"].tolist() == ["al_aangekomen"]
+    _, excluded = check_scope(df, cfg, NIGHT, AS_OF)
+    assert excluded["reason"].tolist() == ["already_arrived"]
 
 
-def test_as_of_moet_contract_a_volgen(voorbeeld, cfg):
-    with pytest.raises(BuitenScopeError) as fout:
-        controleer_scope(voorbeeld, cfg, NACHT, NACHT - pd.Timedelta(days=10))
-    assert fout.value.reden == "as_of_niet_contract_a"
+def test_as_of_moet_contract_a_volgen(example, cfg):
+    with pytest.raises(OutOfScopeError) as error:
+        check_scope(example, cfg, NIGHT, NIGHT - pd.Timedelta(days=10))
+    assert error.value.reason == "as_of_not_contract_a"
 
 
-def test_zonder_as_of_wordt_contract_a_aangenomen(voorbeeld, cfg):
-    binnen, _ = controleer_scope(voorbeeld, cfg, NACHT, None)
-    assert len(binnen) == len(voorbeeld)
+def test_zonder_as_of_wordt_contract_a_aangenomen(example, cfg):
+    within, _ = check_scope(example, cfg, NIGHT, None)
+    assert len(within) == len(example)
 
 
-def test_een_nacht_zonder_portefeuille_wordt_geweigerd(voorbeeld, cfg):
+def test_een_nacht_zonder_portefeuille_wordt_geweigerd(example, cfg):
     later = pd.Timestamp("2017-12-01")
-    with pytest.raises(BuitenScopeError) as fout:
-        controleer_scope(voorbeeld, cfg, later, later - pd.Timedelta(days=30))
-    assert fout.value.reden in {"geen_portefeuille", "alles_buiten_scope"}
+    with pytest.raises(OutOfScopeError) as error:
+        check_scope(example, cfg, later, later - pd.Timedelta(days=30))
+    assert error.value.reason in {"no_portfolio", "everything_out_of_scope"}
 
 
-def test_alles_buiten_scope_wordt_geweigerd(voorbeeld, cfg):
-    df = voorbeeld.copy()
+def test_alles_buiten_scope_wordt_geweigerd(example, cfg):
+    df = example.copy()
     df["deposit_type"] = "Non Refund"
-    with pytest.raises(BuitenScopeError) as fout:
-        controleer_scope(df, cfg, NACHT, AS_OF)
-    assert fout.value.reden == "alles_buiten_scope"
+    with pytest.raises(OutOfScopeError) as error:
+        check_scope(df, cfg, NIGHT, AS_OF)
+    assert error.value.reason == "everything_out_of_scope"
 
 
-def test_leeg_wordt_geweigerd(voorbeeld, cfg):
-    with pytest.raises(BuitenScopeError) as fout:
-        controleer_scope(voorbeeld.head(0), cfg, NACHT, AS_OF)
-    assert fout.value.reden == "leeg"
+def test_leeg_wordt_geweigerd(example, cfg):
+    with pytest.raises(OutOfScopeError) as error:
+        check_scope(example.head(0), cfg, NIGHT, AS_OF)
+    assert error.value.reason == "empty"
 
 
-def test_beleid_weiger(voorbeeld, cfg):
-    streng = copy.deepcopy(cfg)
-    streng["inferentie"] = {"buiten_scope": "weiger"}
-    df = voorbeeld.copy()
+def test_beleid_weiger(example, cfg):
+    strict = copy.deepcopy(cfg)
+    strict["inference"] = {"out_of_scope": "reject"}
+    df = example.copy()
     df.loc[0, "adr"] = 1500.0
-    with pytest.raises(BuitenScopeError) as fout:
-        controleer_scope(df, streng, NACHT, AS_OF)
-    assert fout.value.reden == "buiten_scope"
+    with pytest.raises(OutOfScopeError) as error:
+        check_scope(df, strict, NIGHT, AS_OF)
+    assert error.value.reason == "out_of_scope"
 
 
 def test_redenen_zijn_vast():
     # De API en de documentatie (docs/inputcontract.md) noemen deze codes
-    assert REDENEN == [
+    assert REASONS == [
         "non_refund",
-        "adr_te_laag",
-        "adr_te_hoog",
-        "nul_nachten",
-        "lead_time_onder_horizon",
-        "al_aangekomen",
+        "adr_too_low",
+        "adr_too_high",
+        "zero_nights",
+        "lead_time_below_horizon",
+        "already_arrived",
     ]

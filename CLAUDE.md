@@ -9,16 +9,16 @@ separate pull requests: do not rename them inside another change. The report in 
 pip install --require-hashes -r requirements-dev.lock
 python -m src.train                      # about 10 s, writes models/ if the gates pass
 ruff check . && ruff format --check .
-pytest -m "not traag" -q                 # fast; CI runs everything
+pytest -m "not slow" -q                  # fast; CI runs everything
 uvicorn src.serving.api:app --port 8000  # /docs and /health
 ```
 Windows: `.\.venv\Scripts\python.exe` instead of `python`.
 
 ## Where things are
-- `src/predict.py`, `voer_job_uit()`: the only place where the advice is computed
+- `src/predict.py`, `run_job()`: the only place where the advice is computed
 - `src/schema.py`: the input rules; the API follows them
 - `src/serving/`: API, monitoring and drift
-- `src/onderzoek/` and `benchmarks/`: deliberate extension. Do not remove; the core and the API do not depend on them
+- `src/research/` and `benchmarks/`: deliberate extension. Do not remove; the core and the API do not depend on them
 - `configs/default.yaml`: all settings
 - `docs/defense.md`: every choice with its reason
 

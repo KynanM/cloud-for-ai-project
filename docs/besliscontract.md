@@ -1,8 +1,8 @@
 # Besliscontract
 
 Wat weet het hotel wanneer, en over welke gebeurtenis gaat het label? Dit document legt dat vast
-voor label, features, evaluatie en `src.predict` samen. De cijfers komen uit `python -m src.onderzoek.audit`
-(`resultaten/audit/contract.csv` en `contract_nacht.csv`).
+voor label, features, evaluatie en `src.predict` samen. De cijfers komen uit `python -m src.research.audit`
+(`results/audit/contract.csv` en `contract_night.csv`).
 
 ## De beslissing
 
@@ -10,9 +10,9 @@ voor label, features, evaluatie en `src.predict` samen. De cijfers komen uit `py
 |---|---|
 | Wie | de revenue manager van het hotel. Het model adviseert, de revenue manager beslist |
 | Wat | hoeveel kamers het hotel voor een nacht extra mag verkopen: k |
-| Wanneer | 30 dagen vóór de aankomst (`label.horizon_dagen`, contract A hieronder) |
+| Wanneer | 30 dagen vóór de aankomst (`label.horizon_days`, contract A hieronder) |
 | Op basis van | de boekingen die op dat moment actief zijn, zoals het boekingssysteem ze exporteert |
-| Doel | een offline **proxy** voor de waarde van het advies, geen gerealiseerde winst (zie [business_aannames.md](business_aannames.md)) |
+| Doel | een offline **proxy** voor de waarde van het advies, geen gerealiseerde winst (zie [business_assumptions.md](business_assumptions.md)) |
 
 ## Twee mogelijke contracten
 
@@ -43,7 +43,7 @@ Per hotel-nacht verschilt het echte aantal annulaties tussen A en B gemiddeld me
 validatie en **1,02** op de test (maximaal 8). De MAE van het model is 4,72 en 5,11. Die getallen
 meten iets anders (het verschil tussen twee labels tegenover de fout van het model op één label)
 en zijn niet optelbaar: hieruit volgt niet welk deel van de modelfout door het contract komt.
-**Gemeten** (`resultaten/audit/contract_mae.csv`): dezelfde voorspellingen van boosting hebben
+**Gemeten** (`results/audit/contract_mae.csv`): dezelfde voorspellingen van boosting hebben
 op de validatie een MAE van 4,72 tegen het label van contract A en 5,18 tegen dat van B (+0,46).
 Het label wisselen kost dus 0,46 per nacht, niet de 1,55 die het verschil tussen de labels doet
 vermoeden. Voor logreg +0,50, voor de vuistregel +0,57.
@@ -59,8 +59,8 @@ vermoeden. Voor logreg +0,50, voor de vuistregel +0,57.
    vooraf geboekt). Uit één eindexport kan dat niet zonder aannames.
 2. **Het verschil is klein en gemeten.** 0,8 % en 2,1 % van de boeking-nachten. Het gemiddelde
    verschil per nacht (1,0 à 1,6) staat naast de MAE in de grenzen van het rapport.
-3. **Eén contract overal.** Label (`maak_label()` in `src/data.py`), nachtaggregatie
-   (`per_nacht()` in `src/nachten.py`), evaluatie en `src.predict` gebruiken allemaal A.
+3. **Eén contract overal.** Label (`make_label()` in `src/data.py`), nachtaggregatie
+   (`per_night()` in `src/nights.py`), evaluatie en `src.predict` gebruiken allemaal A.
 
 **Wat A niet is:** een exacte reconstructie van een dagelijks advies per hotelnacht. Voor de latere
 nachten van een lang verblijf beslist het model met informatie van iets vroeger dan nodig. Dat staat
@@ -74,10 +74,10 @@ steunen terwijl de bezetting wel volledig is. Op 1 januari zit in City maar 24 %
 boeking-nachten in de validatie, in Resort 8 %.
 
 **Regel:** een hotel-nacht telt pas mee als minstens 95 % van haar boeking-nachten uit de periode
-komt (`evaluatie.min_dekking`, `dekking()` en `alleen_volledig()` in `src/nachten.py`). Zo vallen
+komt (`evaluation.min_coverage`, `coverage()` en `only_complete()` in `src/nights.py`). Zo vallen
 op de validatie 5 nachten van City en 11 van Resort weg, op de test 4 en 7
-(`resultaten/audit/dekking.csv`). De regel geldt in `src.train` (poort en spreidingsfactor),
-`src.evaluate` en `src.onderzoek.experimenten`. `tests/test_nachten.py` en `tests/test_tijdcontract.py`
+(`results/audit/coverage.csv`). De regel geldt in `src.train` (poort en spreidingsfactor),
+`src.evaluate` en `src.research.experiments`. `tests/test_nights.py` en `tests/test_time_contract.py`
 controleren hem op zelfgemaakte boekingen.
 
 Het einde van een periode heeft dit probleem niet: wie na het einde aankomt, slaapt niet in een

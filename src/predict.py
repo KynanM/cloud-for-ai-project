@@ -1,9 +1,9 @@
-"""Een opgeslagen model laden en voorspellen voor boekingen die op het beslismoment actief zijn.
+"""Load a saved model and predict for bookings that are active at the decision date.
 
-python -m src.predict data/nieuwe_boekingen.csv
-python -m src.predict data/nieuwe_boekingen.csv --nacht 2017-08-16
-python -m src.predict data/nieuwe_boekingen.csv --zonder-schema  # alleen voor diagnose
-python -m src.predict data/nieuwe_boekingen.csv --uitvoer advies.csv --metrics-json metrics.json
+python -m src.predict data/new_bookings.csv
+python -m src.predict data/new_bookings.csv --night 2017-08-16
+python -m src.predict data/new_bookings.csv --without-schema  # only for diagnosis
+python -m src.predict data/new_bookings.csv --output advice.csv --metrics-json metrics.json
 """
 
 from __future__ import annotations
@@ -23,265 +23,267 @@ import pandas as pd
 from sklearn.pipeline import Pipeline
 
 from . import schema
-from .config import PROJECT, laad_config
-from .data import OngeldigeDataError, aankomstdatum, laad_data, stop_bij_fout, valideer
-from .kansen import voorspel  # ook bereikbaar als src.predict.voorspel
-from .kenmerken import als_tekst
-from .logboek import zet_logging_op
-from .nachten import met_advies, per_nacht
-from .scope import BuitenScopeError, controleer_scope
-from .serving.manifest import controleer
-from .serving.meting import Meting
+from .config import PROJECT, load_config
+from .data import InvalidDataError, arrival_date, load_data, stop_on_error, validate
+from .features import to_text
+from .logbook import set_up_logging
+from .nights import per_night, with_advice
+from .probabilities import (
+    predict_probabilities,  # also available as src.predict.predict_probabilities
+)
+from .scope import OutOfScopeError, check_scope
+from .serving.manifest import check
+from .serving.timing import Timing
 
-# `Model` is alleen een type-aanduiding (Pipeline of Vuistregel). Voorspellen hoeft de
-# trainingscode niet te laden: de API importeert zo src/train.py niet mee.
+# `Model` is only a type hint (Pipeline or RuleOfThumb). Prediction does not need the
+# training code: this way the API does not import src/train.py.
 if TYPE_CHECKING:
     from .train import Model
 
-# Met `python -m` heet deze module "__main__". __spec__.name blijft de echte naam, zodat
-# de logregels altijd zeggen uit welke module ze komen.
+# With `python -m` this module is called "__main__". __spec__.name keeps the real name, so the
+# log lines always say which module they come from.
 logger = logging.getLogger(__spec__.name if __name__ == "__main__" else __name__)
 
 
-def laad_model(pad: str | Path) -> Model:
-    """Het model dat src.train wegschreef; verwijst naar src.kenmerken, dus die blijft staan."""
-    return joblib.load(pad)
+def load_model(path: str | Path) -> Model:
+    """The model that src.train saved; it refers to src.features, so that module has to stay."""
+    return joblib.load(path)
 
 
-def onbekende_categorieen(model: Model, df: pd.DataFrame, cfg: dict) -> dict[str, list[str]]:
-    """Per kolom de waarden die het model bij het trainen nooit gezien heeft.
+def unknown_categories(model: Model, df: pd.DataFrame, cfg: dict) -> dict[str, list[str]]:
+    """Per column the values the model never saw during training.
 
-    De vuistregel valt bij een onbekende groep zelf terug op het hotel: daar is niets te melden.
+    For an unknown group the rule of thumb itself falls back on the hotel: nothing to report.
     """
     if not isinstance(model, Pipeline):
         return {}
-    encoder = model.named_steps["voorbewerking"].named_transformers_["cat"]["encoder"]
-    kolommen = cfg["features"]["categorisch"]
-    tekst = als_tekst(df[kolommen])
-    onbekend = {
-        kolom: sorted(set(tekst[kolom]) - set(bekend))
-        for kolom, bekend in zip(kolommen, encoder.categories_, strict=True)
+    encoder = model.named_steps["preprocessing"].named_transformers_["cat"]["encoder"]
+    columns = cfg["features"]["categorical"]
+    text = to_text(df[columns])
+    unknown = {
+        column: sorted(set(text[column]) - set(known))
+        for column, known in zip(columns, encoder.categories_, strict=True)
     }
-    return {kolom: waarden for kolom, waarden in onbekend.items() if waarden}
+    return {column: values for column, values in unknown.items() if values}
 
 
-def laad_advies(pad: str | Path) -> dict:
-    """De spreidingsfactor en de capaciteit per hotel, weggeschreven door src.train."""
-    return json.loads(Path(pad).read_text(encoding="utf-8"))
+def load_advice(path: str | Path) -> dict:
+    """The spread factor and the capacity per hotel, saved by src.train."""
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def adviseer_uit_kansen(
-    kansen: np.ndarray, instellingen: dict, df: pd.DataFrame, cfg: dict, nacht=None
+def advise_from_probabilities(
+    probabilities: np.ndarray, settings: dict, df: pd.DataFrame, cfg: dict, night=None
 ) -> pd.DataFrame:
-    """Van kansen per boeking naar het advies k per hotel-nacht. Voorspelt niet opnieuw."""
-    nachten = per_nacht(df, kansen, cfg, begin=nacht, einde=nacht)
-    return met_advies(nachten, instellingen["factor"], instellingen["capaciteit"], cfg)
+    """From probabilities per booking to the advice k per hotel-night. Does not predict again."""
+    nights = per_night(df, probabilities, cfg, begin=night, end=night)
+    return with_advice(nights, settings["factor"], settings["capacity"], cfg)
 
 
-def adviseer(
-    model: Model, instellingen: dict, df: pd.DataFrame, cfg: dict, nacht=None
-) -> pd.DataFrame:
-    """Van boekingen naar het advies k per hotel-nacht: zoveel kamers mag het hotel extra verkopen.
+def advise(model: Model, settings: dict, df: pd.DataFrame, cfg: dict, night=None) -> pd.DataFrame:
+    """From bookings to the advice k per hotel-night: how many extra rooms the hotel may sell.
 
-    Eén rij per hotel-nacht, met het aantal boekingen, het verwachte aantal annulaties, het
-    maximum per nacht en k. Met `nacht` alleen die nacht.
+    One row per hotel-night, with the number of bookings, the expected number of cancellations,
+    the maximum per night and k. With `night` only that night.
 
-    Voor tests en de E1-meting; de opdrachtregel en de API gebruiken voer_job_uit().
+    For tests and the E1 measurement; the command line and the API use run_job().
     """
-    return adviseer_uit_kansen(voorspel(model, df, cfg), instellingen, df, cfg, nacht)
+    return advise_from_probabilities(
+        predict_probabilities(model, df, cfg), settings, df, cfg, night
+    )
 
 
 @dataclass
 class Job:
-    """Wat een adviesjob oplevert."""
+    """What an advice job returns."""
 
-    advies: pd.DataFrame  # één rij per hotel voor de adviesnacht, gevalideerd (schema.ADVIES)
-    kansen: np.ndarray  # één per boeking binnen scope
-    uitgesloten: pd.DataFrame  # rij (positie in de invoer) en reden
-    as_of: pd.Timestamp  # het beslismoment (contract A)
+    advice: pd.DataFrame  # one row per hotel for the advice night, validated (schema.ADVICE)
+    probabilities: np.ndarray  # one per booking within scope
+    excluded: pd.DataFrame  # row (position in the input) and reason
+    as_of: pd.Timestamp  # the decision date (contract A)
 
 
-def standaardnacht(df: pd.DataFrame) -> pd.Timestamp:
-    """De eerste aankomst in het bestand. Een onmogelijke datum is een fout in de invoer."""
+def default_night(df: pd.DataFrame) -> pd.Timestamp:
+    """The first arrival in the file. An impossible date is an error in the input."""
     try:
-        return aankomstdatum(df).min()
-    except ValueError as fout:
-        raise OngeldigeDataError(
-            f"De aankomstdatum bestaat niet in minstens één rij ({fout}).",
-            [{"kolom": "arrival_date_*", "controle": "datum bestaat", "rijen": None}],
+        return arrival_date(df).min()
+    except ValueError as error:
+        raise InvalidDataError(
+            f"The arrival date does not exist in at least one row ({error}).",
+            [{"column": "arrival_date_*", "check": "date exists", "rows": None}],
         ) from None
 
 
-def jobkenmerken(df: pd.DataFrame, tabel: pd.DataFrame, uitgesloten: pd.DataFrame, as_of) -> dict:
-    """De omvang van een adviesjob, voor de meting: boekingen, boeking-nachten, uitgesloten."""
+def job_metadata(df: pd.DataFrame, table: pd.DataFrame, excluded: pd.DataFrame, as_of) -> dict:
+    """The size of an advice job, for the measurement: bookings, booking-nights, excluded."""
     return {
-        "n_boekingen": int(len(df)),
-        "n_boeking_nachten": int(
-            (df["stays_in_weekend_nights"] + df["stays_in_week_nights"]).sum()
-        ),
+        "n_bookings": int(len(df)),
+        "n_booking_nights": int((df["stays_in_weekend_nights"] + df["stays_in_week_nights"]).sum()),
         "n_hotels": int(df["hotel"].nunique()),
-        "n_uitvoernachten": int(len(tabel)),
-        "n_uitgesloten": int(len(uitgesloten)),
-        "uitgesloten_per_reden": uitgesloten["reden"].value_counts().to_dict(),
+        "n_output_nights": int(len(table)),
+        "n_excluded": int(len(excluded)),
+        "excluded_per_reason": excluded["reason"].value_counts().to_dict(),
         "as_of": f"{pd.Timestamp(as_of):%Y-%m-%d}",
     }
 
 
-def voer_job_uit(
+def run_job(
     df: pd.DataFrame,
     model: Model,
-    instellingen: dict,
+    settings: dict,
     cfg: dict,
-    nacht,
-    meting: Meting | None = None,
-    valideer_invoer: bool = True,
+    night,
+    timing: Timing | None = None,
+    validate_input: bool = True,
     as_of=None,
 ) -> Job:
-    """De kern van een adviesjob, gedeeld door de opdrachtregel en de API.
+    """The core of an advice job, shared by the command line and the API.
 
-    Invoer valideren (vorm), scope en besliscontract (src/scope.py), één keer voorspellen, per
-    hotel-nacht optellen, advies k, en het advies valideren. Elke stap is een fase in `meting`:
-    zo is te zien waar de tijd naartoe gaat (docs/softwaremetric.md). Faalt met
-    OngeldigeDataError als de invoer of het advies niet klopt, met BuitenScopeError als het
-    verzoek buiten het contract valt (docs/inputcontract.md).
+    Validate the input (shape), check scope and decision contract (src/scope.py), predict once,
+    sum per hotel-night, compute the advice k, and validate the advice. Every step is a phase in
+    `timing`, to show where the time goes (docs/softwaremetric.md). Fails with InvalidDataError if
+    the input or the advice is not valid, and with OutOfScopeError if the request is outside the
+    contract (docs/inputcontract.md).
     """
-    meting = Meting() if meting is None else meting
-    nacht = pd.Timestamp(nacht)
-    if valideer_invoer:
-        with meting.fase("schema"):
-            df = valideer(df, schema.invoer_schema(cfg))
-    with meting.fase("scope"):
-        aangenomen = as_of is None
-        if aangenomen:
-            as_of = nacht - pd.Timedelta(days=cfg["label"]["horizon_dagen"])
-        df, uitgesloten = controleer_scope(df, cfg, nacht, as_of, aangenomen=aangenomen)
-    with meting.fase("voorspellen"):
-        kansen = voorspel(model, df, cfg)
-    with meting.fase("aggregeren"):
-        # Eén nacht: per_nacht() rolt dan niet elk verblijf uit (E9, e9_aggregatie.csv)
-        nachten = per_nacht(df, kansen, cfg, begin=nacht, einde=nacht)
-    with meting.fase("advies"):
-        tabel = met_advies(nachten, instellingen["factor"], instellingen["capaciteit"], cfg)
-    with meting.fase("advies_valideren"):
-        valideer(tabel, schema.ADVIES, "advies")
-    meting.extra.update(jobkenmerken(df, tabel, uitgesloten, as_of))
-    return Job(tabel, kansen, uitgesloten, pd.Timestamp(as_of))
+    timing = Timing() if timing is None else timing
+    night = pd.Timestamp(night)
+    if validate_input:
+        with timing.phase("schema"):
+            df = validate(df, schema.input_schema(cfg))
+    with timing.phase("scope"):
+        assumed = as_of is None
+        if assumed:
+            as_of = night - pd.Timedelta(days=cfg["label"]["horizon_days"])
+        df, excluded = check_scope(df, cfg, night, as_of, assumed=assumed)
+    with timing.phase("predict"):
+        probabilities = predict_probabilities(model, df, cfg)
+    with timing.phase("aggregate"):
+        # One night: per_night() then does not expand every stay (E9, e9_aggregation.csv)
+        nights = per_night(df, probabilities, cfg, begin=night, end=night)
+    with timing.phase("advice"):
+        table = with_advice(nights, settings["factor"], settings["capacity"], cfg)
+    with timing.phase("validate_advice"):
+        validate(table, schema.ADVICE, "advice")
+    timing.extra.update(job_metadata(df, table, excluded, as_of))
+    return Job(table, probabilities, excluded, pd.Timestamp(as_of))
 
 
-def lees_argumenten(argv: list[str]) -> argparse.Namespace:
-    """De opties van python -m src.predict (zie docs/gebruik.md)."""
-    parser = argparse.ArgumentParser(description="Voorspel annulaties en geef het advies k.")
-    parser.add_argument("pad", help="csv met de boekingen die op het beslismoment actief zijn")
-    parser.add_argument("--zonder-schema", action="store_true", help="alleen voor diagnose")
+def read_arguments(argv: list[str]) -> argparse.Namespace:
+    """The options of python -m src.predict (see docs/usage.md)."""
+    parser = argparse.ArgumentParser(description="Predict cancellations and give the advice k.")
+    parser.add_argument("path", help="csv with the bookings that are active at the decision date")
+    parser.add_argument("--without-schema", action="store_true", help="only for diagnosis")
     parser.add_argument("--config", default=PROJECT / "configs" / "default.yaml")
     parser.add_argument(
-        "--nacht",
-        help="JJJJ-MM-DD. Standaard de eerste aankomst in het bestand. Contract A: je beslist"
-        " 30 dagen vóór de aankomst van de boekingen die deze nacht aankomen",
+        "--night",
+        help="YYYY-MM-DD. Default: the first arrival in the file. Contract A: you decide"
+        " 30 days before the arrival of the bookings that arrive on this night",
     )
     parser.add_argument(
         "--as-of",
-        help="JJJJ-MM-DD, het beslismoment: nacht − 30 dagen (contract A). Leeg: aangenomen",
+        help="YYYY-MM-DD, the decision date: night − 30 days (contract A). Empty: assumed",
     )
-    parser.add_argument("--uitvoer", help="csv waarin het advies per hotel-nacht komt")
-    parser.add_argument("--metrics-json", help="json met de tijd per fase en de geheugenpiek")
+    parser.add_argument("--output", help="csv for the advice per hotel-night")
+    parser.add_argument("--metrics-json", help="json with the time per phase and peak memory")
     return parser.parse_args(argv)
 
 
-def draai_job(
-    args, df, model, instellingen: dict, cfg: dict, meting: Meting
+def run_cli_job(
+    args, df, model, settings: dict, cfg: dict, timing: Timing
 ) -> tuple[Job, pd.Timestamp]:
-    """Schema, waarschuwingen voor onbekende categorieën, en de job. Een fout in de invoer of de
-    scope stopt met een leesbare melding (ERROR in de log), zonder stacktrace."""
+    """Schema, warnings for unknown categories, and the job. An error in the input or the scope
+    stops with a readable message (ERROR in the log), without a stack trace.
+    """
     try:
-        # Eerst het schema: een ontbrekende kolom of een onbestaande maand geeft zo de nette
-        # melding per controle, niet een fout uit een latere stap.
-        if not args.zonder_schema:
-            with meting.fase("schema"):
-                df = valideer(df, schema.invoer_schema(cfg), args.pad)
-        with meting.fase("onbekende_categorieen"):
-            onbekend = onbekende_categorieen(model, df, cfg)
-        for kolom, waarden in onbekend.items():
+        # The schema first: a missing column or a month that does not exist then gives the clear
+        # message per check, not an error from a later step.
+        if not args.without_schema:
+            with timing.phase("schema"):
+                df = validate(df, schema.input_schema(cfg), args.path)
+        with timing.phase("unknown_categories"):
+            unknown = unknown_categories(model, df, cfg)
+        for column, values in unknown.items():
             logger.warning(
-                "Het model is niet getraind op %s = %s; de voorspellingen daarvoor zijn minder"
-                " betrouwbaar.",
-                kolom,
-                ", ".join(waarden),
+                "The model was not trained on %s = %s; predictions for it are less reliable.",
+                column,
+                ", ".join(values),
             )
-        nacht = pd.Timestamp(args.nacht) if args.nacht else standaardnacht(df)
-        job = voer_job_uit(
-            df, model, instellingen, cfg, nacht, meting, valideer_invoer=False, as_of=args.as_of
+        night = pd.Timestamp(args.night) if args.night else default_night(df)
+        job = run_job(
+            df, model, settings, cfg, night, timing, validate_input=False, as_of=args.as_of
         )
-    except (OngeldigeDataError, BuitenScopeError) as fout:
-        logger.error("%s", fout)
-        raise SystemExit(str(fout)) from None
-    return job, nacht
+    except (InvalidDataError, OutOfScopeError) as error:
+        logger.error("%s", error)
+        raise SystemExit(str(error)) from None
+    return job, night
 
 
-def rapporteer(job: Job, nacht: pd.Timestamp, cfg: dict) -> None:
-    """Het advies per hotel in de log, in de woorden van de revenue manager."""
-    tabel, kansen = job.advies, job.kansen
+def report(job: Job, night: pd.Timestamp, cfg: dict) -> None:
+    """The advice per hotel in the log, in the words of the revenue manager."""
+    table, probabilities = job.advice, job.probabilities
     logger.info(
-        "%d boekingen. Gemiddelde kans op annuleren: %.1f%%", len(kansen), 100 * kansen.mean()
+        "%d bookings. Mean probability of cancelling: %.1f%%",
+        len(probabilities),
+        100 * probabilities.mean(),
     )
-    logger.info("Verwacht aantal annulaties: %.1f", kansen.sum())
+    logger.info("Expected number of cancellations: %.1f", probabilities.sum())
     logger.info(
-        "Advies voor de nacht van %s (zekerheid %.0f%%):",
-        f"{nacht:%d-%m-%Y}",
-        100 * cfg["advies"]["zekerheid"],
+        "Advice for the night of %s (confidence %.0f%%):",
+        f"{night:%d-%m-%Y}",
+        100 * cfg["advice"]["confidence"],
     )
-    met_maximum = cfg["advies"]["max_aandeel"] is not None
-    for _, rij in tabel.iterrows():
+    with_maximum = cfg["advice"]["max_share"] is not None
+    for _, row in table.iterrows():
         logger.info(
-            "  %-13s%4d boekingen, verwacht %.1f annulaties: overboek %d kamer(s)%s",
-            rij["hotel"],
-            rij["boekingen"],
-            rij["verwacht"],
-            rij["k"],
-            f" (maximum {rij['maximum']})" if met_maximum else "",
+            "  %-13s%4d bookings, %.1f cancellations expected: overbook %d room(s)%s",
+            row["hotel"],
+            row["bookings"],
+            row["expected"],
+            row["k"],
+            f" (maximum {row['maximum']})" if with_maximum else "",
         )
 
 
-def schrijf_uitvoer(args, job: Job, manifest: dict, nacht: pd.Timestamp, meting: Meting) -> None:
-    """Het advies (en de uitgesloten boekingen) naar --uitvoer, de metingen naar --metrics-json."""
-    if args.uitvoer:
-        with meting.fase("schrijven"):
-            job.advies.to_csv(args.uitvoer, index=False)
-            if not job.uitgesloten.empty:
-                job.uitgesloten.to_csv(f"{args.uitvoer}.uitgesloten.csv", index=False)
+def write_output(args, job: Job, manifest: dict, night: pd.Timestamp, timing: Timing) -> None:
+    """The advice (and the excluded bookings) to --output, the measurements to --metrics-json."""
+    if args.output:
+        with timing.phase("write"):
+            job.advice.to_csv(args.output, index=False)
+            if not job.excluded.empty:
+                job.excluded.to_csv(f"{args.output}.excluded.csv", index=False)
     if args.metrics_json:
-        meting.extra.update(
+        timing.extra.update(
             {
                 "run_id": manifest["run_id"],
                 "commit": manifest["commit"],
-                "nacht": f"{nacht:%Y-%m-%d}",
+                "night": f"{night:%Y-%m-%d}",
             }
         )
-        meting.schrijf(args.metrics_json)
+        timing.write(args.metrics_json)
 
 
-@stop_bij_fout()
+@stop_on_error()
 def main(argv: list[str]) -> None:
-    """python -m src.predict: van een CSV met boekingen naar het advies k, met nette fouten."""
-    meting = Meting()
-    args = lees_argumenten(argv)
-    with meting.fase("config"):
-        cfg = laad_config(args.config)
-        zet_logging_op(cfg, "predict")
-    # laad_config vervangt de modelpaden stil als de variabele gezet is; hier wordt dat zichtbaar
-    if os.environ.get("OVERBOEKING_MODELMAP"):
-        logger.info("Model uit OVERBOEKING_MODELMAP: %s", cfg["model"]["pad"].parent)
-    with meting.fase("lezen"):
-        df = laad_data(args.pad, valideer_met=None)
-    with meting.fase("manifest"):
-        manifest = controleer(cfg)
+    """python -m src.predict: from a CSV with bookings to the advice k, with clear errors."""
+    timing = Timing()
+    args = read_arguments(argv)
+    with timing.phase("config"):
+        cfg = load_config(args.config)
+        set_up_logging(cfg, "predict")
+    # load_config silently replaces the model paths if the variable is set; this makes it visible
+    if os.environ.get("OVERBOOKING_MODEL_DIR"):
+        logger.info("Model from OVERBOOKING_MODEL_DIR: %s", cfg["model"]["path"].parent)
+    with timing.phase("read"):
+        df = load_data(args.path, validate_with=None)
+    with timing.phase("manifest"):
+        manifest = check(cfg)
     logger.info("Run %s, commit %s", manifest["run_id"], manifest["commit"])
-    with meting.fase("model_laden"):
-        model = laad_model(cfg["model"]["pad"])
-        instellingen = laad_advies(cfg["model"]["advies_pad"])
-    job, nacht = draai_job(args, df, model, instellingen, cfg, meting)
-    rapporteer(job, nacht, cfg)
-    schrijf_uitvoer(args, job, manifest, nacht, meting)
+    with timing.phase("load_model_phase"):
+        model = load_model(cfg["model"]["path"])
+        settings = load_advice(cfg["model"]["advice_path"])
+    job, night = run_cli_job(args, df, model, settings, cfg, timing)
+    report(job, night, cfg)
+    write_output(args, job, manifest, night, timing)
 
 
 if __name__ == "__main__":

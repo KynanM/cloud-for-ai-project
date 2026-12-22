@@ -1,0 +1,23 @@
+{
+  "measured": {
+    "cpu_s_per_advice": 0.071,
+    "latency_p50_s": 0.069588,
+    "idle_cpu_s_per_hour": 48.250619999999984,
+    "peak_mb": 152.41
+  },
+  "assumed": {
+    "watt_per_core": 15.0,
+    "euro_per_kwh": 0.3,
+    "dollar_in_euro": 0.92
+  },
+  "price_list": {
+    "source": "cloud.google.com/run/pricing, 19-11-2026",
+    "vcpu_s": 2.4e-05,
+    "gib_s": 2.5e-06,
+    "per_request": 4.0000000000000003e-07,
+    "vcpu": 1,
+    "gib": 1
+  },
+  "local_eur_per_month": 0.04342822049999998,
+  "render_free_eur_per_month": 0.0
+}

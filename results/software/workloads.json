@@ -1,0 +1,85 @@
+{
+  "night": "2017-05-15",
+  "seed": 42,
+  "portfolio_per_night": {
+    "nights": 149,
+    "median": 358,
+    "p10": 310,
+    "p90": 385,
+    "max": 397
+  },
+  "workloads": {
+    "smoke": {
+      "file": "benchmarks/workloads/smoke.csv",
+      "night": "2017-08-15",
+      "n_bookings": 76,
+      "n_booking_nights": 321,
+      "mean_stay": 4.22,
+      "hotels": {
+        "City Hotel": 62,
+        "Resort Hotel": 14
+      },
+      "sha256": "23f915b9cae964309633dafb21fa9d97f87d1ca2b631999949bfe1bf003b3286"
+    },
+    "normal": {
+      "file": "benchmarks/workloads/normal.csv",
+      "night": "2017-05-15",
+      "n_bookings": 358,
+      "n_booking_nights": 1478,
+      "mean_stay": 4.13,
+      "hotels": {
+        "City Hotel": 250,
+        "Resort Hotel": 108
+      },
+      "sha256": "7ecda36ec7e601f4a3fdea0a1f10261c086ce68e450bc378fff2523e7a1ef523"
+    },
+    "short_stay": {
+      "file": "benchmarks/workloads/short_stay.csv",
+      "night": "2017-05-15",
+      "n_bookings": 358,
+      "n_booking_nights": 602,
+      "mean_stay": 1.68,
+      "hotels": {
+        "City Hotel": 306,
+        "Resort Hotel": 52
+      },
+      "sha256": "c8a395aedd4e40502052715438a475821cb7030c00c10988965fc04337da5432"
+    },
+    "long_stay": {
+      "file": "benchmarks/workloads/long_stay.csv",
+      "night": "2017-05-15",
+      "n_bookings": 358,
+      "n_booking_nights": 2952,
+      "mean_stay": 8.25,
+      "hotels": {
+        "Resort Hotel": 269,
+        "City Hotel": 89
+      },
+      "sha256": "d9f5cc882b0c5b8ad76a6946cb6fcc785fa2a462364141a8fbea72478086b29e"
+    },
+    "scale_10k": {
+      "file": "benchmarks/workloads/scale_10k.csv",
+      "night": "2017-05-15",
+      "n_bookings": 10000,
+      "n_booking_nights": 40990,
+      "mean_stay": 4.1,
+      "hotels": {
+        "City Hotel": 6849,
+        "Resort Hotel": 3151
+      },
+      "sha256": "723e5e5c1670f7e018aa67648cea02e854f9c6f0c88c735e8026bb8ad429a8f9"
+    },
+    "scale_100k": {
+      "file": "benchmarks/workloads/scale_100k.csv",
+      "night": "2017-05-15",
+      "n_bookings": 100000,
+      "n_booking_nights": 413977,
+      "mean_stay": 4.14,
+      "hotels": {
+        "City Hotel": 68280,
+        "Resort Hotel": 31720
+      },
+      "sha256": "3fdc8efa8c17e683eeb94f9f34c4ef78d1626e5cb8ecd354faf43cccb5144516"
+    }
+  }
+}

@@ -6,38 +6,38 @@ import pytest
 import yaml
 
 from src.config import PROJECT
-from src.serving.tracking import VERPLICHT, controleer_experiment, plat
+from src.serving.tracking import REQUIRED, check_experiment, flatten
 
-# Deel 3: experimenten in MLflow. Alleen deel 2: pytest -m "not deel3"
-pytestmark = pytest.mark.deel3
+# Deel 3: experimenten in MLflow. Alleen deel 2: pytest -m "not part3"
+pytestmark = pytest.mark.part3
 
-GELDIG = {
-    "hypothese": "h",
+VALID = {
+    "hypothesis": "h",
     "baseline": "b",
-    "alternatieven": ["a"],
+    "alternatives": ["a"],
     "metrics": {"ml": "m", "software": "s", "business": "b"},
-    "beslisregel": "r",
+    "decision_rule": "r",
 }
 
 
-@pytest.mark.parametrize("ontbreekt", VERPLICHT)
-def test_een_experiment_zonder_verplicht_veld_start_niet(ontbreekt):
-    exp = {k: v for k, v in GELDIG.items() if k != ontbreekt}
-    with pytest.raises(ValueError, match=ontbreekt):
-        controleer_experiment(exp)
+@pytest.mark.parametrize("missing", REQUIRED)
+def test_een_experiment_zonder_verplicht_veld_start_niet(missing):
+    exp = {k: v for k, v in VALID.items() if k != missing}
+    with pytest.raises(ValueError, match=missing):
+        check_experiment(exp)
 
 
 def test_alle_drie_de_metrieken_zijn_verplicht():
-    with pytest.raises(ValueError, match="ml, software en business"):
-        controleer_experiment({**GELDIG, "metrics": {"ml": "m"}})
+    with pytest.raises(ValueError, match="ml, software and business"):
+        check_experiment({**VALID, "metrics": {"ml": "m"}})
 
 
 @pytest.mark.parametrize(
-    "pad", sorted((PROJECT / "configs" / "experimenten").glob("*.yaml")), ids=lambda p: Path(p).stem
+    "path", sorted((PROJECT / "configs" / "experiments").glob("*.yaml")), ids=lambda p: Path(p).stem
 )
-def test_elke_vastgelegde_beschrijving_is_volledig(pad):
-    controleer_experiment(yaml.safe_load(pad.read_text(encoding="utf-8")), pad.stem)
+def test_elke_vastgelegde_beschrijving_is_volledig(path):
+    check_experiment(yaml.safe_load(path.read_text(encoding="utf-8")), path.stem)
 
 
-def test_plat():
-    assert plat({"a": {"b": 1, "c": {"d": "x"}}}) == {"a.b": "1", "a.c.d": "x"}
+def test_flatten():
+    assert flatten({"a": {"b": 1, "c": {"d": "x"}}}) == {"a.b": "1", "a.c.d": "x"}

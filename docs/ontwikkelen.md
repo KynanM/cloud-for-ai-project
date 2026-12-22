@@ -48,8 +48,8 @@ foutgedrag- en enkele monitoringtests. Pytest meldt dat niet als fout, dus kijk 
 regel: staat er `skipped`, dan heeft er iets niet gedraaid.
 `python -m pytest -rs` toont waarom.
 
-De marker `traag` (in `pytest.ini`) zet de tests apart die trainen, MLflow of de API gebruiken of
-de opdrachtregel starten. `python -m pytest -m "not traag"` draait de rest in ±10 s.
+De marker `slow` (in `pytest.ini`) zet de tests apart die trainen, MLflow of de API gebruiken of
+de opdrachtregel starten. `python -m pytest -m "not slow"` draait de rest in ±10 s.
 
 `ruff format` controleert ook de codeblokken in Markdown.
 
@@ -65,14 +65,14 @@ Gemeten op 23-11-2026 (291 tests, na `python -m src.train`), als aandeel van de 
 |---|---|
 | kern (`src/*.py`) | 68 % |
 | `src/serving/` | 71 % |
-| `src/onderzoek/` | 20 % |
+| `src/research/` | 20 % |
 | `benchmarks/` | 13 % |
 | alles samen | 40 % |
 
-De kern zonder de tekenfuncties en `src.evaluate` ligt hoger: `nachten.py`, `poorten.py`,
-`scope.py` en `vrijgave.py` staan op 100 %, `train.py` op 92 %. Het onderzoek en de benchmarks
-zijn opdrachten die `resultaten/` opnieuw maken; die worden niet door tests gedraaid, wel door
-de bewijstests nagelezen (`tests/test_bewijsregister.py`).
+De kern zonder de tekenfuncties en `src.evaluate` ligt hoger: `nights.py`, `gates.py`,
+`scope.py` en `release.py` staan op 100 %, `train.py` op 92 %. Het onderzoek en de benchmarks
+zijn opdrachten die `results/` opnieuw maken; die worden niet door tests gedraaid, wel door
+de bewijstests nagelezen (`tests/test_evidence_register.py`).
 
 ## Trainen en van model wisselen
 
@@ -84,33 +84,33 @@ wisselen is één sleutel:
 model:
   soort: boosting      # vuistregel | logreg | boosting
 features:
-  gebruik_land: false  # true: het land als PRT tegenover de rest
+  use_country: false  # true: het land als PRT tegenover de rest
 ```
 
-`soort: vuistregel` komt nooit door de poorten: ze kan zichzelf niet verslaan.
-`--zonder-poorten` schrijft toch weg en markeert het model als niet publiceerbaar; alleen voor
+`kind: rule_of_thumb` komt nooit door de poorten: ze kan zichzelf niet verslaan.
+`--without-gates` schrijft toch weg en markeert het model als niet publiceerbaar; alleen voor
 benchmarks.
 
 ## Het onderzoek opnieuw draaien
 
 > Deze opdrachten zijn **niet nodig om één advies te krijgen**. Ze voeren het onderzoek opnieuw
-> uit en **overschrijven bestanden onder `resultaten/`**, die gecommit zijn en door de bewijstests
-> gelezen worden. Bekijk na het draaien `git diff resultaten/`.
+> uit en **overschrijven bestanden onder `results/`**, die gecommit zijn en door de bewijstests
+> gelezen worden. Bekijk na het draaien `git diff results/`.
 
 | Opdracht | Wat | Schrijft |
 |---|---|---|
-| `python -m src.evaluate` | alle modellen per hotel-nacht, validatie en test | `resultaten/evaluatie.csv`, `groepen.csv`, `winstcurve.*`, `ijking.png` |
-| `python -m src.onderzoek.audit` | filterwaterval, besliscontract A tegenover B, dekking | `resultaten/audit/` |
-| `python -m src.onderzoek.experimenten` | het bewijs achter elke keuze | `resultaten/audit/` |
-| `python -m src.onderzoek.robuustheid` | risico per hotel en maand, bootstrap, rolling origin, complexiteit | `resultaten/audit/`, `resultaten/figuren/` |
-| `python -m src.onderzoek.business` | businessscenario's, ROI, MAE tegenover euro's | `resultaten/audit/`, `resultaten/figuren/` |
-| `python -m src.serving.figuren` | de figuren van de softwaremetriek en de deployment | `resultaten/figuren/` |
-| `python -m benchmarks.workloads` | de vaste werklasten voor de benchmarks | `benchmarks/workloads/*.csv` (niet gecommit) en `resultaten/software/workloads.json` |
-| `python -m benchmarks.bench` | de softwaremetriek | `resultaten/software/` |
-| `python -m benchmarks.experimenten_software e1` (of `e9`, `modus`, `artefact`, `modellen`) | software-experimenten met vooraf vastgelegde beslisregel | `resultaten/software/` |
-| `python -m benchmarks.replay` | elke nacht van de testperiode via de API | `resultaten/business/replay.csv` |
+| `python -m src.evaluate` | alle modellen per hotel-nacht, validatie en test | `results/evaluation.csv`, `groups.csv`, `profit_curve.*`, `calibration.png` |
+| `python -m src.research.audit` | filterwaterval, besliscontract A tegenover B, dekking | `results/audit/` |
+| `python -m src.research.experiments` | het bewijs achter elke keuze | `results/audit/` |
+| `python -m src.research.robustness` | risico per hotel en maand, bootstrap, rolling origin, complexiteit | `results/audit/`, `results/figures/` |
+| `python -m src.research.business` | businessscenario's, ROI, MAE tegenover euro's | `results/audit/`, `results/figures/` |
+| `python -m src.serving.figures` | de figuren van de softwaremetriek en de deployment | `results/figures/` |
+| `python -m benchmarks.workloads` | de vaste werklasten voor de benchmarks | `benchmarks/workloads/*.csv` (niet gecommit) en `results/software/workloads.json` |
+| `python -m benchmarks.bench` | de softwaremetriek | `results/software/` |
+| `python -m benchmarks.software_experiments e1` (of `e9`, `mode`, `artifact`, `models`) | software-experimenten met vooraf vastgelegde beslisregel | `results/software/` |
+| `python -m benchmarks.replay` | elke nacht van de testperiode via de API | `results/business/replay.csv` |
 
-Elk experiment heeft een hypothese en een beslisregel in `configs/experimenten/<naam>.yaml`,
+Elk experiment heeft een hypothese en een beslisregel in `configs/experiments/<name>.yaml`,
 vastgelegd vóór het draaien.
 
 **Andere machine, andere decimalen.** Op Linux verschilt logreg op de vierde decimaal van de
@@ -119,24 +119,24 @@ verschil. Commit zulke ruis niet.
 
 ## Hoe de cijfers in de tekst gecontroleerd worden
 
-`tests/test_bewijsregister.py` controleert dat de documenten de resultaten niet tegenspreken:
+`tests/test_evidence_register.py` controleert dat de documenten de resultaten niet tegenspreken:
 
 - **de volledige vergelijking** (elke MAE, euro en AUC) moet staan in `docs/model.md`,
-  `rapport/rapport.md` en `docs/verantwoording.md`;
-- **geankerde cijfers** (`docs/bewijs_semantisch.csv`): het getal moet direct achter de opgegeven
+  `rapport/rapport.md` en `docs/justification.md`;
+- **geankerde cijfers** (`docs/evidence_semantic.csv`): het getal moet direct achter de opgegeven
   woorden staan. Zo valt ook een verwisseling van City en Resort op. De README-cijfers worden zo
   gecontroleerd;
-- **het register** (`docs/bewijsregister.csv`): elk cijfer met zijn bronbestand.
+- **het register** (`docs/evidence_register.csv`): elk cijfer met zijn bronbestand.
 
-Faalt die test na een nieuwe meting, dan klopt de tekst niet meer met `resultaten/`. Pas de tekst
+Faalt die test na een nieuwe meting, dan klopt de tekst niet meer met `results/`. Pas de tekst
 aan, niet de test. Schrijf je een zin met een geankerd cijfer om, pas dan ook het anker aan.
 
 ## Logging
 
-`src.train`, `src.predict`, `src.evaluate`, `src.onderzoek.audit` en `src.onderzoek.experimenten` schrijven
-logregels (tijd, niveau, module, boodschap) naar het scherm én naar `logs/<opdracht>.log`. Dat
+`src.train`, `src.predict`, `src.evaluate`, `src.research.audit` en `src.research.experiments` schrijven
+logregels (tijd, niveau, module, boodschap) naar het scherm én naar `logs/<command>.log`. Dat
 bestand groeit aan, zodat je achteraf terugvindt welk model met welke cijfers weggeschreven werd.
-De map staat in `configs/default.yaml` (`logs`), het opzetten in `src/logboek.py`. `logs/` wordt
+De map staat in `configs/default.yaml` (`logs`), het opzetten in `src/logbook.py`. `logs/` wordt
 niet gecommit.
 
 | Niveau | Wanneer |
@@ -162,7 +162,7 @@ Bij elke push (`.github/workflows/ci.yml`):
 2. `ruff check` en `ruff format --check`;
 3. `python -m src.train`, met de poorten;
 4. `pytest`;
-5. de werklasten `smoke` en `normaal`, en de performancegate (`benchmarks.gate`).
+5. de werklasten `smoke` en `normal`, en de performancegate (`benchmarks.gate`).
 
 De tweede job, `image`, bouwt het Docker-image (kleiner dan 1 GB), start het, en controleert
 `/health` en een 422 op een leeg verzoek. Zijn beide jobs groen op `main`, dan deployt Render

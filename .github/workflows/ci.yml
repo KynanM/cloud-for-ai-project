@@ -20,14 +20,14 @@ jobs:
       - run: ruff check . && ruff format --check .
       - run: python -m src.train
       - run: pytest -q
-      - run: python -m benchmarks.workloads --alleen smoke,normaal
+      - run: python -m benchmarks.workloads --only smoke,normal
       - run: python -m benchmarks.gate
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: resultaten
+          name: results
           path: |
-            resultaten/software/gate.json
+            results/software/gate.json
             logs/
 
   image:
@@ -45,8 +45,8 @@ jobs:
           docker run -d --name api -p 8000:8000 overbooking:${{ github.sha }}
           for i in $(seq 1 30); do curl -sf localhost:8000/health && break; sleep 2; done
           curl -sf localhost:8000/health
-          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8000/advies \
-            -H 'content-type: application/json' -d '{"nacht":"2017-08-15","boekingen":[]}')
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8000/advice \
+            -H 'content-type: application/json' -d '{"night":"2017-08-15","bookings":[]}')
           test "$code" = "422"
 
   notebook:

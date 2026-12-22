@@ -1,4 +1,4 @@
-"""Data inlezen, en ze meteen valideren. Wat niet klopt, komt hier niet voorbij."""
+"""Read the data and validate it right away. What is not valid does not get past this module."""
 
 import logging
 from contextlib import contextmanager
@@ -8,128 +8,128 @@ import pandas as pd
 import pandera.pandas as pa
 
 from . import schema
-from .datums import aankomstdatum
-from .scope import binnen_opschoning
+from .dates import arrival_date
+from .scope import within_cleaning
 
 logger = logging.getLogger(__name__)
 
 
-def laad_data(
-    pad: str | Path, valideer_met: pa.DataFrameSchema | None = schema.TRAINING
+def load_data(
+    path: str | Path, validate_with: pa.DataFrameSchema | None = schema.TRAINING
 ) -> pd.DataFrame:
-    """Lees een csv in en valideer hem tegen een schema. Faalt met OngeldigeDataError.
+    """Read a csv and validate it against a schema. Fails with InvalidDataError.
 
-    `lazy=True` verzamelt alle fouten in één keer, in plaats van te stoppen bij de eerste.
-    Geef `valideer_met=None` om zonder validatie in te lezen. Dat doe je alleen om te zien
-    wat er misloopt zonder.
+    `lazy=True` collects all errors at once, instead of stopping at the first one.
+    Pass `validate_with=None` to read without validation. Only do that to see what goes wrong
+    without it.
     """
     try:
-        df = pd.read_csv(pad)
+        df = pd.read_csv(path)
     except pd.errors.EmptyDataError:
-        raise OngeldigeDataError(f"{pad} is leeg: geen kolommen, geen boekingen.", []) from None
-    if valideer_met is None:
+        raise InvalidDataError(f"{path} is empty: no columns, no bookings.", []) from None
+    if validate_with is None:
         return df
-    return valideer(df, valideer_met, pad)
+    return validate(df, validate_with, path)
 
 
 @contextmanager
-def stop_bij_fout():
-    """Voor de opdrachten (main): ongeldige data stopt met een leesbare melding, zonder stacktrace.
+def stop_on_error():
+    """For the commands (main): invalid data stops with a readable message, without a stack trace.
 
-    De bibliotheek gooit OngeldigeDataError; alleen de opdrachtregel zet die om in SystemExit
-    (les 5 p. 45). Bruikbaar als `with stop_bij_fout():` en als decorator `@stop_bij_fout()`.
+    The library raises InvalidDataError; only the command line turns it into SystemExit
+    (lesson 5 p. 45). Works as `with stop_on_error():` and as decorator `@stop_on_error()`.
     """
     try:
         yield
-    except OngeldigeDataError as fout:
-        raise SystemExit(str(fout)) from None
+    except InvalidDataError as error:
+        raise SystemExit(str(error)) from None
 
 
-class OngeldigeDataError(ValueError):
-    """De data voldoet niet aan het schema. De melding is de samenvatting per controle.
+class InvalidDataError(ValueError):
+    """The data does not match the schema. The message is the summary per check.
 
-    `fouten` per veld: [{"kolom", "controle", "rijen", "voorbeelden"}], voor een API-antwoord.
+    `errors` per field: [{"column", "check", "rows", "examples"}], for an API response.
     """
 
-    def __init__(self, melding: str, fouten: list[dict]):
-        super().__init__(melding)
-        self.fouten = fouten
+    def __init__(self, message: str, errors: list[dict]):
+        super().__init__(message)
+        self.errors = errors
 
 
-def valideer(df: pd.DataFrame, met: pa.DataFrameSchema, bron="invoer") -> pd.DataFrame:
-    """Valideer tegen een schema, alle fouten in één keer (`lazy=True`).
+def validate(df: pd.DataFrame, against: pa.DataFrameSchema, source="input_data") -> pd.DataFrame:
+    """Validate against a schema, all errors at once (`lazy=True`).
 
-    Faalt met OngeldigeDataError, met de samenvatting per controle als melding.
+    Fails with InvalidDataError, with the summary per check as its message.
     """
     try:
-        return met.validate(df, lazy=True)
-    except pa.errors.SchemaErrors as fouten:
-        lijst = per_controle(fouten)
-        # Eerst loggen, zodat de fout ook in het logbestand staat.
+        return against.validate(df, lazy=True)
+    except pa.errors.SchemaErrors as errors:
+        items = per_check(errors)
+        # Log first, so the error is in the log file too.
         logger.error(
-            "%s voldoet niet aan het schema: %d fouten in %d controle(s)",
-            bron,
-            len(fouten.failure_cases),
-            len(lijst),
+            "%s does not match the schema: %d errors in %d check(s)",
+            source,
+            len(errors.failure_cases),
+            len(items),
         )
-        raise OngeldigeDataError(samenvatting(lijst, bron), lijst) from None
+        raise InvalidDataError(summary(items, source), items) from None
 
 
-def per_controle(fouten: pa.errors.SchemaErrors) -> list[dict]:
-    """De fouten per kolom en controle, als gewone waarden (geen numpy-typen).
+def per_check(errors: pa.errors.SchemaErrors) -> list[dict]:
+    """The errors per column and check, as plain values (no numpy types).
 
-    Eén keer gegroepeerd: de API geeft deze lijst terug, en samenvatting() maakt er tekst van.
+    Grouped once: the API returns this list, and summary() turns it into text.
     """
-    uit = []
-    for (kolom, controle), groep in fouten.failure_cases.groupby(["column", "check"], dropna=False):
-        uit.append(
+    out = []
+    for (column, check), group in errors.failure_cases.groupby(["column", "check"], dropna=False):
+        out.append(
             {
-                "kolom": None if pd.isna(kolom) else str(kolom),
-                "controle": str(controle),
-                "rijen": int(len(groep)),
-                "voorbeelden": [str(v) for v in groep["failure_case"].unique()[:3]],
+                "column": None if pd.isna(column) else str(column),
+                "check": str(check),
+                "rows": int(len(group)),
+                "examples": [str(v) for v in group["failure_case"].unique()[:3]],
             }
         )
-    return uit
+    return out
 
 
-def samenvatting(fouten: list[dict], bron) -> str:
-    """Eén regel per kapotte controle, met drie voorbeelden, in plaats van een muur tekst."""
-    regels = [f"{bron} voldoet niet aan het schema:"]
-    for f in fouten:
-        kolom = f["kolom"] or "hele tabel"
-        voorbeelden = ", ".join(f["voorbeelden"])
-        regels.append(f"  {kolom}: {f['controle']}, {f['rijen']} rijen fout, bv. {voorbeelden}")
-    return "\n".join(regels)
+def summary(errors: list[dict], source) -> str:
+    """One line per failed check, with three examples, instead of a wall of text."""
+    lines = [f"{source} does not match the schema:"]
+    for f in errors:
+        column = f["column"] or "whole table"
+        examples = ", ".join(f["examples"])
+        lines.append(f"  {column}: {f['check']}, {f['rows']} rows wrong, e.g. {examples}")
+    return "\n".join(lines)
 
 
-def schoon_op(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Haal de boekingen weg die buiten de scope van deel 1 vallen. Zie configs/default.yaml.
+def clean(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """Remove the bookings outside the scope of part 1. See configs/default.yaml.
 
-    Dezelfde regels als bij voorspellen: src/scope.py is de enige plek waar ze staan.
+    The same rules as at prediction time: src/scope.py is the only place where they are defined.
     """
-    return df[binnen_opschoning(df, cfg)]
+    return df[within_cleaning(df, cfg)]
 
 
-def maak_label(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Hou de boekingen die op het beslismoment nog actief zijn, en zet het label erbij.
+def make_label(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """Keep the bookings that are still active at the decision date, and add the label.
 
-    Beslismoment T = aankomst min de horizon. Actief op T: geboekt vóór T en dan nog niet
-    geannuleerd. Label 1: die boeking wordt daarna alsnog geannuleerd of een no-show.
+    Decision date T = arrival minus the horizon. Active at T: booked before T and not cancelled
+    yet. Label 1: that booking still cancels afterwards or becomes a no-show.
     """
-    aankomst = aankomstdatum(df)
-    geboekt = aankomst - pd.to_timedelta(df["lead_time"], unit="D")
-    beslismoment = aankomst - pd.Timedelta(days=cfg["label"]["horizon_dagen"])
-    status_datum = pd.to_datetime(df["reservation_status_date"], format="%Y-%m-%d")
+    arrival = arrival_date(df)
+    booked = arrival - pd.to_timedelta(df["lead_time"], unit="D")
+    decision_date = arrival - pd.Timedelta(days=cfg["label"]["horizon_days"])
+    status_date = pd.to_datetime(df["reservation_status_date"], format="%Y-%m-%d")
 
-    al_geannuleerd = (df["reservation_status"] == "Canceled") & (status_datum <= beslismoment)
-    actief = (geboekt <= beslismoment) & ~al_geannuleerd
+    already_cancelled = (df["reservation_status"] == "Canceled") & (status_date <= decision_date)
+    active = (booked <= decision_date) & ~already_cancelled
 
-    uit = df[actief].copy()
-    uit[cfg["doel"]] = (uit["reservation_status"] != "Check-Out").astype(int)
-    return uit
+    out = df[active].copy()
+    out[cfg["target"]] = (out["reservation_status"] != "Check-Out").astype(int)
+    return out
 
 
-def bereid_voor(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Van de ruwe export naar de trainingsset: opschonen, dan het label afleiden."""
-    return maak_label(schoon_op(df, cfg), cfg)
+def prepare(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """From the raw export to the training set: clean, then derive the label."""
+    return make_label(clean(df, cfg), cfg)

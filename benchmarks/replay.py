@@ -4,12 +4,12 @@ python -m benchmarks.replay
 
 Voor elke nacht van april tot augustus 2017: de portefeuille van die nacht (alle actieve boekingen
 die er verblijven, zonder label), het beslismoment 30 dagen ervoor (contract A), en een echt
-`POST /advies` via FastAPI's TestClient. Naast het advies k komt het echte aantal annulaties van
+`POST /advice` via FastAPI's TestClient. Naast het advies k komt het echte aantal annulaties van
 die nacht, zoals een hotel het later zou kennen. Zo draait de hele keten: verzoek, scope, advies,
 latency, en daarna de monitoring (`python -m src.serving.monitoring labels`).
 
 De test kiest hier niets: het is een demonstratie van de keten en het bewijs voor de monitoring.
-Schrijft resultaten/business/replay.csv.
+Schrijft results/business/replay.csv.
 """
 
 import json
@@ -21,80 +21,80 @@ import pandas as pd
 from fastapi.testclient import TestClient
 
 from src import schema
-from src.config import PROJECT, laad_config
-from src.data import aankomstdatum, bereid_voor, laad_data, stop_bij_fout
+from src.config import PROJECT, load_config
+from src.data import arrival_date, load_data, prepare, stop_on_error
 from src.serving.api import app
-from src.train import grenzen
+from src.train import limits
 
-UIT = PROJECT / "resultaten" / "business" / "replay.csv"
+OUT = PROJECT / "results" / "business" / "replay.csv"
 
 
-def verzoek_voor(deel: pd.DataFrame, nacht: pd.Timestamp, cfg: dict) -> dict:
+def request_before(part: pd.DataFrame, night: pd.Timestamp, cfg: dict) -> dict:
     """Het API-verzoek voor één nacht: de boekingen die er verblijven, as_of volgens contract A."""
-    as_of = nacht - pd.Timedelta(days=cfg["label"]["horizon_dagen"])
+    as_of = night - pd.Timedelta(days=cfg["label"]["horizon_days"])
     return {
-        "nacht": f"{nacht:%Y-%m-%d}",
+        "night": f"{night:%Y-%m-%d}",
         "as_of": f"{as_of:%Y-%m-%d}",
-        "boekingen": json.loads(deel[list(schema.INVOER.columns)].to_json(orient="records")),
+        "bookings": json.loads(part[list(schema.INPUT_DATA.columns)].to_json(orient="records")),
     }
 
 
-def replay_rijen(antwoord, deel: pd.DataFrame, nacht, latency: float, cfg: dict) -> list[dict]:
+def replay_rows(response, part: pd.DataFrame, night, latency: float, cfg: dict) -> list[dict]:
     """Per hotel: het advies van de API naast het echte aantal annulaties van die nacht."""
-    if antwoord.status_code != 200:
-        return [{"nacht": nacht, "status": antwoord.status_code, "latency_ms": latency}]
-    inhoud = antwoord.json()
-    uitgesloten = {u["rij"] for u in inhoud["uitgesloten"]}
-    binnen = deel.iloc[[i for i in range(len(deel)) if i not in uitgesloten]]
-    echt = binnen.groupby("hotel")[cfg["doel"]].sum()
+    if response.status_code != 200:
+        return [{"night": night, "status": response.status_code, "latency_ms": latency}]
+    content = response.json()
+    excluded = {u["row"] for u in content["excluded"]}
+    within = part.iloc[[i for i in range(len(part)) if i not in excluded]]
+    actual = within.groupby("hotel")[cfg["target"]].sum()
     return [
         {
-            "nacht": nacht,
+            "night": night,
             "hotel": a["hotel"],
-            "boekingen": a["boekingen"],
-            "verwacht": a["verwacht"],
+            "bookings": a["bookings"],
+            "expected": a["expected"],
             "k": a["k"],
-            "echt": int(echt.get(a["hotel"], 0)),
-            "uitgesloten": len(uitgesloten),
+            "actual": int(actual.get(a["hotel"], 0)),
+            "excluded": len(excluded),
             "status": 200,
             "latency_ms": latency,
-            "server_ms": inhoud["latency_ms"],
+            "server_ms": content["latency_ms"],
         }
-        for a in inhoud["advies"]
+        for a in content["advice"]
     ]
 
 
-@stop_bij_fout()
+@stop_on_error()
 def main() -> pd.DataFrame:
     """python -m benchmarks.replay: elke testnacht als API-verzoek, naast de echte uitkomst."""
-    cfg = laad_config()
-    df = bereid_voor(laad_data(cfg["data"]["pad"]), cfg)
-    g = grenzen(cfg)
-    aankomst = aankomstdatum(df)
-    vertrek = aankomst + pd.to_timedelta(
+    cfg = load_config()
+    df = prepare(load_data(cfg["data"]["path"]), cfg)
+    g = limits(cfg)
+    arrival = arrival_date(df)
+    departure = arrival + pd.to_timedelta(
         df["stays_in_weekend_nights"] + df["stays_in_week_nights"], unit="D"
     )
-    rijen = []
+    rows = []
     with TestClient(app) as client:
-        for nacht in pd.date_range(g["test_start"], g["test_einde"], freq="D"):
-            deel = df[(aankomst <= nacht) & (nacht < vertrek)]
-            if deel.empty:
+        for night in pd.date_range(g["test_start"], g["test_end"], freq="D"):
+            part = df[(arrival <= night) & (night < departure)]
+            if part.empty:
                 continue
             start = time.perf_counter()
-            antwoord = client.post("/advies", json=verzoek_voor(deel, nacht, cfg))
+            response = client.post("/advice", json=request_before(part, night, cfg))
             latency = (time.perf_counter() - start) * 1000
-            rijen += replay_rijen(antwoord, deel, nacht, latency, cfg)
-    tabel = pd.DataFrame(rijen)
-    UIT.parent.mkdir(parents=True, exist_ok=True)
-    tabel.to_csv(UIT, index=False, float_format="%.3f")
-    ok = tabel[tabel["status"] == 200]
+            rows += replay_rows(response, part, night, latency, cfg)
+    table = pd.DataFrame(rows)
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(OUT, index=False, float_format="%.3f")
+    ok = table[table["status"] == 200]
     sys.stdout.write(
-        f"{ok['nacht'].nunique()} nachten, {len(tabel) - len(ok)} mislukt;"
+        f"{ok['night'].nunique()} nachten, {len(table) - len(ok)} mislukt;"
         f" latency p50 {np.percentile(ok['latency_ms'], 50):.0f} ms,"
         f" p95 {np.percentile(ok['latency_ms'], 95):.0f} ms;"
-        f" te veel {(ok['echt'] < ok['k']).mean():.1%}\n"
+        f" te veel {(ok['actual'] < ok['k']).mean():.1%}\n"
     )
-    return tabel
+    return table
 
 
 if __name__ == "__main__":

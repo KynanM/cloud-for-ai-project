@@ -1,11 +1,11 @@
-# Deel 2: trainen, evalueren, voorspellen en de tests van deel 2.
+# Part 2: train, evaluate, predict and the tests of part 2.
 #   pip install -r requirements.txt
-# Alles, exact en met hashes (zo installeert de CI): requirements-dev.lock.
-# requirements-api.txt komt volledig mee. psutil is ook voor deel 2 nodig: src.train en
-# src.predict meten elke adviesjob met src.serving.meting. fastapi en uvicorn importeert
-# deel 2 niet; ze komen mee omdat één lijst voor de kern eenvoudiger is dan twee.
+# Everything, exact and with hashes (as the CI installs it): requirements-dev.lock.
+# requirements-api.txt is included completely. Part 2 needs psutil too: src.train and
+# src.predict measure every advice job with src.serving.timing. Part 2 does not import
+# fastapi and uvicorn; they are included because one list for the core is simpler than two.
 -r requirements-api.txt
-# src.evaluate tekent zijn grafieken met src.figuren
+# src.evaluate draws its charts with src.figures
 matplotlib==3.11.2
-# De tests van deel 2: pytest -m "not deel3"
+# The tests of part 2: pytest -m "not part3"
 pytest==9.2.0

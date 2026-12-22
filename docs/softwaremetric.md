@@ -3,7 +3,7 @@
 Wat er gemeten wordt, waarom, op welke infrastructuur, en tegen welke grens. De grenzen staan in
 [`configs/benchmark.yaml`](../configs/benchmark.yaml) en zijn vastgelegd **vóór de eerste meting**:
 de commit die dit bestand en die config toevoegt, komt in de git-historiek vóór de eerste commit met
-`resultaten/software/`. Zo is na te gaan dat geen grens achteraf gekozen is.
+`results/software/`. Zo is na te gaan dat geen grens achteraf gekozen is.
 
 ## Van deel 1 naar nu
 
@@ -24,7 +24,7 @@ van deel 3 gebouwd wordt.
 
 ## Definitie
 
-**Primair (bewakend):** de **p95-latency van één adviesverzoek** (`POST /advies`), voor één
+**Primair (bewakend):** de **p95-latency van één adviesverzoek** (`POST /advice`), voor één
 adviesnacht en beide hotels, met de normale workload, warm (model al geladen), op de
 referentie-infrastructuur.
 
@@ -35,16 +35,16 @@ verzoek versturen → JSON lezen → schema (Pandera) → scope en besliscontrac
 → per hotel-nacht optellen → advies k → antwoord terug
 ```
 
-Zolang de API er nog niet is (fase 2), wordt dezelfde kern gemeten zonder HTTP (`kern`), en het
-volledige proces vanaf de opdrachtregel (`cli`). Het verschil tussen `http` en `kern` is de kost
+Zolang de API er nog niet is (fase 2), wordt dezelfde kern gemeten zonder HTTP (`core`), en het
+volledige proces vanaf de opdrachtregel (`cli`). Het verschil tussen `http` en `core` is de kost
 van het transport en de (de)serialisatie.
 
 | Doel | Wat het meet | Hoe |
 |---|---|---|
-| `http` | het hele pad: de primaire metriek | `POST /advies` tegen de container, 10 opwarm + 200 gemeten |
-| `kern` | hetzelfde pad zonder HTTP | `voer_job_uit()` in hetzelfde proces, 10 opwarm + 200 gemeten |
+| `http` | het hele pad: de primaire metriek | `POST /advice` tegen de container, 10 opwarm + 200 gemeten |
+| `core` | hetzelfde pad zonder HTTP | `run_job()` in hetzelfde proces, 10 opwarm + 200 gemeten |
 | `cli` | een vers Python-proces: imports, model laden, lezen, schrijven | `python -m src.predict`, 30 keer |
-| `koude_start` | container start → eerste geslaagd antwoord | `docker run`, pollen op `/health`, eerste `POST /advies`, 20 keer |
+| `cold_start` | container start → eerste geslaagd antwoord | `docker run`, pollen op `/health`, eerste `POST /advice`, 20 keer |
 
 Een vers Python-proces is geen koude start van een container. Beide worden apart gemeten.
 
@@ -55,7 +55,7 @@ Een vers Python-proces is geen koude start van een container. Beide worden apart
 | **p95-latency, normale workload** | **≤ 1 000 ms** | De revenue manager vraagt het advies op en wacht op het antwoord: een mens in de lus, AI-assistentie (les 06 p. 24). Rond één seconde blijft een interactie vloeiend [NIET IN DE CURSUS, eigen aanvulling: vuistregel uit de usability-literatuur]. Het percentiel in plaats van het gemiddelde: één trage aanvraag op twintig is wat de gebruiker onthoudt |
 | koude start | ≤ 60 s | Het getal uit deel 1, nu toegepast waar het werkelijk bindt: een herstarte container of een slapende dienst op Render |
 | 5xx-aandeel onder belasting | 0 % | Opdracht deel 3: een fout geeft een nette melding, geen crash |
-| ongeldige uitvoer | 0 | Elk advies valideert tegen `schema.ADVIES` |
+| ongeldige uitvoer | 0 | Elk advies valideert tegen `schema.ADVICE` |
 | piek-RSS, normale workload | ≤ 1 024 MB | De referentie-infrastructuur. Geheugen is het eerste dat breekt bij grotere batches |
 | 10 000 boekingen | geen OOM | Ongeveer 40 keer de normale portefeuille: de vraag "honderd keer meer verkeer" als batchgrootte |
 
@@ -65,15 +65,15 @@ Throughput wordt wel gemeten (taak 5.5), om te weten waar één container breekt
 
 **Rol in de modelkeuze** (les 06 p. 23): de ML-metriek (MAE per hotel-nacht) wordt
 geoptimaliseerd; de p95-latency is de grens. Een complexer model mag alleen als het de grens
-haalt (complexiteitsladder, `resultaten/audit/complexiteit.csv`).
+haalt (complexiteitsladder, `results/audit/complexity.csv`).
 
 ## Infrastructuur
 
 | | |
 |---|---|
 | Referentie | container met `--cpus=1 --memory=1g`, `OMP_NUM_THREADS=1` (ook `OPENBLAS_`, `MKL_`) |
-| Machine | de desktop in `resultaten/software/raw_runs.csv` (kolommen `platform`, `cpu_model`) |
-| Zonder container | lokaal met dezelfde threadlimieten, voor `kern` en `cli` zolang Docker niet gebruikt wordt; staat in elke ruwe rij |
+| Machine | de desktop in `results/software/raw_runs.csv` (kolommen `platform`, `cpu_model`) |
+| Zonder container | lokaal met dezelfde threadlimieten, voor `core` en `cli` zolang Docker niet gebruikt wordt; staat in elke ruwe rij |
 
 De gratis instance op Render (0,1 CPU, 512 MB) wordt na de eerste deploy gemeten en hier genoteerd.
 
@@ -82,17 +82,17 @@ De gratis instance op Render (0,1 CPU, 512 MB) wordt na de eerste deploy gemeten
 Elke workload is een geldige portefeuille voor de adviesnacht van 15-05-2017 (testperiode, dus
 nooit gebruikt om iets te kiezen): boekingen die actief zijn op hun beslismoment, zonder label. De
 grootte van "normaal" is niet gekozen maar gemeten: de mediaan van de echte portefeuille van één
-nacht over alle nachten van de testperiode. Zie `resultaten/software/workloads.json` en
+nacht over alle nachten van de testperiode. Zie `results/software/workloads.json` en
 `benchmarks/workloads.py`.
 
 ## Metingen
 
-Bron: `resultaten/software/summary.csv` (sessie `fase1`, code van commit `99a932b`) en
+Bron: `results/software/summary.csv` (sessie `phase1`, code van commit `99a932b`) en
 `raw_runs.csv`. Machine: Windows 11, Intel Core (12 logische kernen), 16 GB; `OMP_NUM_THREADS=1`,
 zonder CPU- of geheugenlimiet (de container met 1 vCPU / 1 GiB volgt in fase 5). Boosting,
 het gepubliceerde model. p95 met een 95 %-bootstrapinterval.
 
-### De kern (`voer_job_uit()`, zonder HTTP), 10 opwarm + 200 gemeten
+### De kern (`run_job()`, zonder HTTP), 10 opwarm + 200 gemeten
 
 | Workload | Boekingen | Boeking-nachten | p50 (ms) | p95 (ms) [95 %-interval] | max (ms) | Aandeel voorspellen | Piek-RSS (MB) | Mislukt / ongeldig |
 |---|---|---|---|---|---|---|---|---|
@@ -111,9 +111,9 @@ het gepubliceerde model. p95 met een 95 %-bootstrapinterval.
 | 10 000 | 2 956 | 3 090 | 208 |
 | 100 000 | 4 908 | 5 058 | 350 |
 
-![Waar de tijd naartoe gaat: mediane tijd per fase van de kern, per workload](../resultaten/figuren/software_fases.png)
+![Waar de tijd naartoe gaat: mediane tijd per fase van de kern, per workload](../results/figures/software_phases.png)
 
-![Latency tegenover het aantal boeking-nachten, kern en vers proces (log-log)](../resultaten/figuren/software_schaal.png)
+![Latency tegenover het aantal boeking-nachten, kern en vers proces (log-log)](../results/figures/software_scale.png)
 
 ### Wat dit zegt
 
@@ -133,7 +133,7 @@ het gepubliceerde model. p95 met een 95 %-bootstrapinterval.
 
 ### De drie modellen (taak 1.9, "Is 1 % het waard?", les 06 p. 22)
 
-Sessie `modellen_software_…` in `summary.csv`, `resultaten/software/modellen_software.csv`.
+Sessie `software_models_…` in `summary.csv`, `results/software/software_models.csv`.
 
 | Model | MAE validatie | € per volle nacht | Kern p95 (ms) | Vers proces p95 (ms) | Model (KB) | Leren (s) |
 |---|---|---|---|---|---|---|
@@ -145,9 +145,9 @@ Boosting is 7–9 ms trager dan de andere twee op de kern: 1 % van de grens. Voo
 dan de vuistregel en 150 € meer per volle nacht is dat "1 %" het waard. De vooraf vastgelegde
 regel (laagste MAE binnen de grens) kiest boosting.
 
-### De primaire metriek: `POST /advies` over HTTP (fase 2)
+### De primaire metriek: `POST /advice` over HTTP (fase 2)
 
-Sessie `fase2_http`: `uvicorn src.serving.api:app` op dezelfde machine, één worker, 10 opwarm + 200
+Sessie `phase2_http`: `uvicorn src.serving.api:app` op dezelfde machine, één worker, 10 opwarm + 200
 gemeten, het hele pad inclusief JSON en Pydantic.
 
 | Workload | Boekingen | p50 (ms) | **p95 (ms)** [95 %-interval] | max (ms) | Mislukt / ongeldig | Grens gehaald |
@@ -166,14 +166,14 @@ het verzoek onder de grens.
 ### De primaire metriek op de referentie-infrastructuur (fase 5)
 
 In de container, `docker run --cpus=1 --memory=1g`, `OMP_NUM_THREADS=1`, 10 opwarm + 200
-gemeten `POST /advies` op de normale portefeuille (`benchmarks/container.py`,
-`resultaten/serving/container.csv`; ruwe tijden in sessie `fase5_container`). Geheugen en CPU
+gemeten `POST /advice` op de normale portefeuille (`benchmarks/container.py`,
+`results/serving/container.csv`; ruwe tijden in sessie `phase5_container`). Geheugen en CPU
 uit de cgroup van de container.
 
 | Image | Grootte | p50 | **p95** | Koude start (p50, max van 20) | Piekgeheugen | CPU per advies |
 |---|---|---|---|---|---|---|
 | **multi-stage, slank** (`Dockerfile`) | 670 MB | 70 ms | **183 ms** | 3,6 s, max 3,9 s | 152 MB | 0,07 CPU-s |
-| één stage, alles (`benchmarks/Dockerfile.enkel`) | 2 776 MB | 83 ms | 96 ms | 3,2 s, max 3,4 s | 173 MB | 0,08 CPU-s |
+| één stage, alles (`benchmarks/Dockerfile.single`) | 2 776 MB | 83 ms | 96 ms | 3,2 s, max 3,4 s | 173 MB | 0,08 CPU-s |
 
 | Grens | Gemeten | |
 |---|---|---|
@@ -204,17 +204,17 @@ de throughput zakken? Kleinere instance." Twee threads in plaats van één geven
 winst (p95 124 tegenover 90 ms bij 2 vCPU) en kosten 30 % meer CPU: het blijft bij één thread
 (de open vraag uit taak 1.8).
 
-![CPU per advies tegenover p95, per infrastructuur](../resultaten/figuren/sizing_pareto.png)
+![CPU per advies tegenover p95, per infrastructuur](../results/figures/sizing_pareto.png)
 
 ### Wat er gebeurt als het druk wordt (taak 5.5)
 
-Zie [optimalisaties.md](optimalisaties.md) en `resultaten/serving/vergelijking.csv`. Eén
+Zie [optimalisaties.md](optimalisaties.md) en `results/serving/comparison.csv`. Eén
 container van 0,5 vCPU houdt 2 verzoeken per seconde binnen de grens, twee of vier containers
 achter nginx 8 per seconde. Wat eerst breekt, is de latency (de wachtrij groeit), daarna de
 foutrate (time-outs); het geheugen nooit. 100× meer verkeer dan vandaag is 100 verzoeken per dag:
 duizenden keren onder het breekpunt.
 
-![p95 tegenover de aangeboden belasting, 1, 2 en 4 containers achter nginx](../resultaten/figuren/serving_belasting.png)
+![p95 tegenover de aangeboden belasting, 1, 2 en 4 containers achter nginx](../results/figures/serving_load.png)
 
 ### Nog te meten
 
@@ -224,5 +224,5 @@ duizenden keren onder het breekpunt.
 
 - De metingen draaien op één desktop; een andere machine geeft andere getallen. Daarom staan
   platform, processor, threads en limieten in elke ruwe rij.
-- `kern` en `cli` meten niet de netwerklatency van een publieke host; die wordt op Render gemeten.
+- `core` en `cli` meten niet de netwerklatency van een publieke host; die wordt op Render gemeten.
 - Gedeelde CI-runners zijn rumoerig; de CI-poort is daarom relatief én absoluut (`ci` in de config).
