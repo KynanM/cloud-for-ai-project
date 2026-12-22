@@ -2,6 +2,10 @@
 # trains the model. If a quality gate fails, src.train stops, the build fails, and the previous
 # version stays live.
 FROM python:3.13.14-slim AS build
+# Same thread limit as the running API: the latency gate in src.train must measure what runs live
+ENV OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1
 RUN python -m venv /venv
 WORKDIR /app
 COPY requirements.lock .
