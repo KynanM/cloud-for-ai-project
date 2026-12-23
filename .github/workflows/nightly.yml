@@ -1,0 +1,33 @@
+name: nightly advice
+# The batch of lesson 6: on a fixed schedule, computed beforehand, and stored. It uses the same
+# code as the API: src.predict and POST /advice both call run_job().
+#
+# The dataset stops in 2017, so the input is the example export and the advice is the same every
+# night. A real hotel replaces data/new_bookings.csv by the export of tonight, and NIGHT by the
+# date 30 days from now.
+on:
+  schedule:
+    - cron: "17 3 * * *" # in UTC. Not on the hour: GitHub is busiest then
+  workflow_dispatch:
+
+env:
+  NIGHT: "2017-08-15"
+
+jobs:
+  advice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+      - run: pip install --require-hashes -r requirements.lock
+      - run: python -m src.train
+      - run: python -m src.predict data/new_bookings.csv --night "$NIGHT" --output advice.csv
+      - run: cat advice.csv
+      - uses: actions/upload-artifact@v6
+        with:
+          name: advice-${{ env.NIGHT }}
+          path: advice.csv
+          if-no-files-found: error
+          retention-days: 90 # longer than the 30 days until the real cancellations are known

@@ -223,17 +223,23 @@ On this night 24 of those bookings really cancelled, so k = 26 was two rooms too
   calculation on request: `run_job()`, a whole night per request. Calculating again only makes sense
   on the decision day itself, because `src/scope.py` accepts no other decision date. The limit of
   1,000 ms is for this case only, where somebody does wait.
-- **Does it run at night now?** No. No schedule is set up, and the live service only calculates when
-  somebody calls it. The job itself exists and was measured: 3.9 s per advice with a fresh container
+- **Does it run at night now?** Yes, on GitHub Actions, every night at 03:17 UTC. The workflow trains
+  the model, calculates the advice with the same `run_job()`, and keeps `advice.csv` for 90 days. That
+  is what lesson 6 calls batch: a fixed schedule, computed beforehand, and stored. The dataset stops
+  in 2017, so the input is the example export and the advice is the same every night. It shows that
+  the route works, not that a hotel uses it. Render still calculates only when somebody calls it.
+- **How long does it take?** 3.9 s per advice with a fresh container, measured on my own computer
   (`results/serving/comparison.csv`).
+- **Why GitHub Actions and not Render?** It is free, and the test workflow already runs there. GitHub
+  can start a scheduled run late, which does not matter for a decision 30 days ahead.
 - **Alternative:** online, one call per booking. For 358 bookings that took 31.6 s, against 187 ms in
   one call (measured locally, `results/software/mode.csv`), because every call has a fixed cost.
 - **Price:** the advice does not know what happened after the calculation. In the triangle of lesson 6
   I choose throughput and cost, and give up latency.
-- **What I would do differently now:** set up the nightly schedule and store every advice in a
-  database, so that it is ready in the morning.
-- **Where:** `run_job()` in `src/predict.py`, the job `advice-job` in `compose.yaml`, `advice()` in
-  `src/serving/api.py`
+- **What I would do differently now:** read the real export of the hotel, and store every advice in a
+  database, next to the predictions of the API.
+- **Where:** `run_job()` in `src/predict.py`, `.github/workflows/nightly.yml`, the job `advice-job` in
+  `compose.yaml`, `advice()` in `src/serving/api.py`
 
 ### Render, built from GitHub
 
@@ -388,8 +394,9 @@ are the versions that run. Going back would mean regenerating and retesting ever
 - **Price:** one large change, and the API changed: `/advies` is now `/advice`, `/kansen` is now
   `/probabilities`. Nothing was live yet, so nobody was using the old names.
 - **Exception:** the reports in `rapport/` stay Dutch.
-- **Old names:** the report of part 2 mentions files that now have another name. The tag `part-2`
-  points to the last commit before I submitted it, where they all still exist.
+- **Old names:** the report of part 2 mentions files that now have another name. Commit
+  [`b4482f3`](https://github.com/KynanM/cloud-for-ai-project/tree/b4482f3668231b00289f3d70fb3971d69712231a) is the last one before I
+  submitted it, where they all still exist.
 - **What I would do differently now:** start in English. Changing it later touched almost every file.
 
 ## What is still weak
@@ -401,7 +408,7 @@ I know these points and did not hide them. Each one is explained in the block ab
 | City Hotel gets too many rooms in summer | 22% of the test nights, limit 20%; 45% in July 2017 | more years of data. A certainty per hotel (0.85 and 0.875) halved the risk on the validation for 2% fewer euros (`results/audit/confidence_per_hotel.csv`) |
 | the euros are a proxy | cost figures are assumptions | real figures from a hotel, and first running next to the manager without using the advice |
 | the whole path is slower than the limit | p95 1,282 ms, limit 1,000 ms | a faster instance |
-| the nightly batch is not scheduled | the live service calculates on request | a scheduled job and a place to store the advice |
+| the nightly batch uses an example export | the same 76 bookings every night | the real export of a hotel, and a database for the advice |
 | the log does not last | 7 days on Render, outcome after 30 | a database outside the service |
 | the service once did not wake up | 23 December 2026, cause unknown | an instance that does not sleep |
 | there is no login | anyone with the URL can ask | an API key, before real bookings are sent |
