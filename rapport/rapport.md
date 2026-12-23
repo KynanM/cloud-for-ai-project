@@ -3,7 +3,8 @@
 Kynan Melsens · Cloud for AI · 2026-2027 · repo: https://github.com/KynanM/cloud-for-ai-project ·
 commit: zie de PDF
 
-Bron van de ingediende PDF (v5).
+Korte versie van het ingediende rapport, met dezelfde cijfers. De PDF op Toledo legt meer uit en
+heeft een extra stuk over de softwaremetriek. Bestandsnamen zijn sinds deel 2 vertaald.
 
 ## 1. Probleem en metriek
 
@@ -115,7 +116,7 @@ MAE met land iets lager.
 
 **Hoe ik controleerde.** Ik las alles na en stelde kritische vragen; code die ik niet begreep,
 liet ik uitleggen tot ik ze snapte. De resultaten controleerde ik zelf in de terminal
-(`src.train`, `src.predict`, `pytest`, `ruff`). `tests/test_bewijsregister.py` bewaakt de
+(`src.train`, `src.predict`, `pytest`, `ruff`). `tests/test_evidence_register.py` bewaakt de
 kerncijfers; GitHub Actions draait elke push.
 
 **Fouten van de AI.** Een AUC van 0,725 voor de willekeurige split had geen script

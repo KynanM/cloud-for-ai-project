@@ -152,7 +152,7 @@ Eén sleutel in `configs/default.yaml`, en daarna opnieuw trainen:
 
 ```yaml
 model:
-  soort: boosting      # vuistregel | logreg | boosting
+  kind: boosting       # rule_of_thumb | logreg | boosting
 features:
   use_country: false  # true: het land als PRT tegenover de rest
 ```

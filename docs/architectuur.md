@@ -19,7 +19,7 @@ run_job()  in src/predict.py: de enige plek waar het advies berekend wordt
         |-- 3. voorspellen: kans op annuleren per boeking      model.predict_proba
         |-- 4. aggregeren: kansen optellen per hotel-nacht     src/nights.py (per_night)
         |-- 5. advies:  het grootste k met 80 % zekerheid      src/nights.py (with_advice)
-        '-- 6. het advies zelf valideren                       src/schema.py (ADVIES)
+        '-- 6. het advies zelf valideren                       src/schema.py (ADVICE)
         |
         v
 advies per hotel + de uitgesloten boekingen met hun reden  →  CSV of JSON
@@ -43,7 +43,7 @@ advies geven (`tests/test_job.py`).
 ```text
 data/hotel_bookings.csv
     -> valideren en opschonen, label maken          src/data.py, src/schema.py, src/scope.py
-    -> splitsen op aankomstdatum, met embargo        src/train.py (grenzen, splits), src/folds.py
+    -> splitsen op aankomstdatum, met embargo        src/train.py (limits, splits), src/folds.py
     -> leren op de training, meten op de validatie   src/train.py, src/baseline.py, src/features.py
     -> ML- en beleidspoorten op de validatie         src/gates.py
     -> opnieuw leren op de hertraining, test meten   src/train.py
@@ -163,7 +163,7 @@ flowchart LR
   subgraph LOKAAL["Desktop: docker compose"]
     API["api ×N<br/>FastAPI, 0,5 vCPU / 512 MB<br/>POST /advice"]
     JOB["advies-job<br/>python -m src.predict<br/>(profiel job)"]
-    NGINX["nginx<br/>(profiel schaal)"]
+    NGINX["nginx<br/>(profiel scale)"]
     MLF["MLflow (lokaal)<br/>experimenten + registry"]
     LOGS[("logs/api.log<br/>JSON per verzoek")]
     MON["src.serving.monitoring<br/>drift, risico, alerts"]
