@@ -75,7 +75,7 @@ haalt (complexiteitsladder, `results/audit/complexity.csv`).
 | Machine | de desktop in `results/software/raw_runs.csv` (kolommen `platform`, `cpu_model`) |
 | Zonder container | lokaal met dezelfde threadlimieten, voor `core` en `cli` zolang Docker niet gebruikt wordt; staat in elke ruwe rij |
 
-De gratis instance op Render (0,1 CPU, 512 MB) wordt na de eerste deploy gemeten en hier genoteerd.
+De gratis instance op Render (0,1 CPU, 512 MB) staat onder [de publieke URL op Render](#de-publieke-url-op-render).
 
 ## Workloads
 
@@ -216,9 +216,21 @@ duizenden keren onder het breekpunt.
 
 ![p95 tegenover de aangeboden belasting, 1, 2 en 4 containers achter nginx](../results/figures/serving_load.png)
 
-### Nog te meten
+### De publieke URL op Render
 
-- de publieke URL op Render: latency en koude start, na de eerste deploy
+Gemeten op 23-12-2026 met `python -m benchmarks.live_load`: één gewone nacht van 358 boekingen, 16
+verzoeken per groep (`results/serving/live_load.csv`).
+
+| Oproepers tegelijk | p95 in de dienst | p95 bij de oproeper |
+|---|---|---|
+| 1 | 552 ms | 1 137 ms |
+| 2 | 973 ms | 2 502 ms |
+| 4 | 2 374 ms | 5 782 ms |
+| 8 | 4 629 ms | 12 969 ms |
+
+Over het hele pad haalt de gratis instance de grens van 1 000 ms dus niet, ook niet met één
+oproeper. Die grens is vastgelegd voor 1 vCPU; Render geeft er gratis 0,1. Wat dat betekent, staat
+in [defense.md](defense.md#the-live-service-breaks-on-latency-first).
 
 ## Beperkingen
 

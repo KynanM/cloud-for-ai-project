@@ -87,6 +87,21 @@ the MAE per hotel night, not on the AUC.
 All figures with their explanation: [rapport/rapport.md](rapport/rapport.md) and
 [docs/model.md](docs/model.md).
 
+## The main choices
+
+| Choice | Why | Evidence |
+|---|---|---|
+| Predict per booking, decide per night | the hotel decides per night, so the error is counted in cancellations per hotel night | [docs/metrics.md](docs/metrics.md) |
+| Split in time, not at random | a random split mixes future and past: the AUC of logistic regression looks like 0.756 instead of 0.627 | `results/audit/split.csv` |
+| Leave out the guest's country | 63 % of the no-shows are "Portuguese", against 18 % of the guests who came. It was probably filled in at check-in, so it gives away the answer | [docs/model.md](docs/model.md#bevindingen) |
+| Certainty of 0.80 | moving a guest costs 2 × the price, an extra room earns 0.5 × the price: 2 / 2.5 = 0.80 | [docs/business_assumptions.md](docs/business_assumptions.md) |
+| One request holds all bookings of a night | k depends on all of them together. One call takes 187 ms, one call per booking 31.6 s | `results/software/mode.csv` |
+| Render, built from GitHub | it is free, and it only deploys after a green CI | [docs/defense.md](docs/defense.md#render-built-from-github) |
+| Train during the Docker build | the model is not in git, and a model that fails a gate never goes live | [docs/defense.md](docs/defense.md#the-model-is-trained-during-the-docker-build) |
+| Drift threshold per column | one normal night always differs from a whole year, so the usual 0.2 would raise an alarm every day | [docs/defense.md](docs/defense.md#monitoring-is-measured-from-the-log-of-the-service) |
+
+Alternatives and prices of the choices for part 3: [docs/defense.md](docs/defense.md).
+
 ## Run it locally
 
 You need Git and Python 3.12 or newer. The CI uses 3.13; Python 3.11 does not work, because numpy
@@ -156,8 +171,12 @@ trained during that build, so it is not in git.
 The service logs every prediction with its input, probability, latency and model version. From that
 log come the latency figures and the drift check.
 
-One advice takes **183 ms** (p95) in the container on 1 vCPU, measured on my own computer. The free
-Render instance is slower; those measurements are in the report of part 3.
+One advice takes **183 ms** (p95) in the container on 1 vCPU, measured on my own computer
+(`results/serving/container.csv`). On the free Render instance, with 0.1 vCPU, it takes **575 ms**
+(p95) inside the service and **1,282 ms** for the caller, measured on the public URL on 23 December
+2026 with 31 requests (`python -m benchmarks.live` and the log of the service). For the caller that
+is over my limit of 1,000 ms, which I set for 1 vCPU. What that means:
+[docs/defense.md](docs/defense.md#the-live-service-breaks-on-latency-first).
 
 Setup and rollback: [docs/deployment.md](docs/deployment.md). Why Render:
 [docs/adr/0001-waar-het-draait.md](docs/adr/0001-waar-het-draait.md).
