@@ -1,7 +1,7 @@
 # Gebruik: een advies vragen, de uitvoer lezen, fouten oplossen
 
 Voor wie het project wil *gebruiken*. Installeren en trainen staat in de
-[README](../README.md#zet-het-lokaal-aan). Voorbeelden gebruiken `python`; neem de Python uit je
+[README](../README.md#run-it-locally). Voorbeelden gebruiken `python`; neem de Python uit je
 venv (`.venv/bin/python` of `.\.venv\Scripts\python.exe`).
 
 ## Ik heb een CSV en wil advies
