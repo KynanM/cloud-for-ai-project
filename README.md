@@ -178,6 +178,9 @@ One advice takes **183 ms** (p95) in the container on 1 vCPU, measured on my own
 is over my limit of 1,000 ms, which I set for 1 vCPU. What that means:
 [docs/defense.md](docs/defense.md#the-live-service-breaks-on-latency-first).
 
+**Batch.** Every night `.github/workflows/nightly.yml` calculates the advice for one example night and
+keeps it as `advice.csv` with the run. The live URL does the same calculation on request.
+
 Setup and rollback: [docs/deployment.md](docs/deployment.md). Why Render:
 [docs/adr/0001-waar-het-draait.md](docs/adr/0001-waar-het-draait.md).
 
@@ -196,6 +199,10 @@ Setup and rollback: [docs/deployment.md](docs/deployment.md). Why Render:
 | `src/research/`, `benchmarks/` | my own extension: experiments and speed measurements. The API does not need them |
 | `configs/default.yaml` | all settings: features, split, model, advice |
 | `tests/` | the tests that GitHub Actions runs |
+| `.github/workflows/` | `ci.yml` tests and builds every change; `nightly.yml` calculates the advice every night |
+
+New here? Read this page, then [docs/defense.md](docs/defense.md). That is enough to understand the
+project. [docs/README.md](docs/README.md) says what every other document is for.
 
 | I want to ... | Document |
 |---|---|
@@ -211,9 +218,8 @@ Some of the documents in `docs/` are still in Dutch.
 ### Reading the report of part 2?
 
 After part 2, the files got English names. The report mentions the old ones, such as
-`resultaten/evaluatie.csv`. The tag
-[`part-2`](https://github.com/KynanM/cloud-for-ai-project/tree/part-2) shows the repository as it was
-then, with every file under the name in the report.
+`resultaten/evaluatie.csv`. [Commit `b4482f3`](https://github.com/KynanM/cloud-for-ai-project/tree/b4482f3668231b00289f3d70fb3971d69712231a)
+shows the repository as it was then, with every file under the name in the report.
 
 ## Main limitations
 
