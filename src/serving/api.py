@@ -18,9 +18,6 @@ Inference mode: batch, a whole night per request (docs/defense.md). The schedule
 .github/workflows/nightly.yml; this endpoint does the same calculation on request. The model is
 loaded once at startup; if it does not load, or model, advice and config do not belong together
 (manifest), the service does not start.
-Inference mode: batch, a whole night per request (docs/defense.md). No schedule runs: this endpoint
-calculates on request. The model is loaded once at startup; if it does not load, or model, advice
-and config do not belong together (manifest), the service does not start.
 """
 
 import logging
