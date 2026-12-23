@@ -171,8 +171,12 @@ trained during that build, so it is not in git.
 The service logs every prediction with its input, probability, latency and model version. From that
 log come the latency figures and the drift check.
 
-One advice takes **183 ms** (p95) in the container on 1 vCPU, measured on my own computer. The free
-Render instance is slower; those measurements are in the report of part 3.
+One advice takes **183 ms** (p95) in the container on 1 vCPU, measured on my own computer
+(`results/serving/container.csv`). On the free Render instance, with 0.1 vCPU, it takes **575 ms**
+(p95) inside the service and **1,282 ms** for the caller, measured on the public URL on 23 December
+2026 with 31 requests (`python -m benchmarks.live` and the log of the service). For the caller that
+is over my limit of 1,000 ms, which I set for 1 vCPU. What that means:
+[docs/defense.md](docs/defense.md#the-live-service-breaks-on-latency-first).
 
 Setup and rollback: [docs/deployment.md](docs/deployment.md). Why Render:
 [docs/adr/0001-waar-het-draait.md](docs/adr/0001-waar-het-draait.md).
