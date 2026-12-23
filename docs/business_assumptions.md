@@ -1,120 +1,120 @@
-# De europroxy en haar aannames
+# The euro proxy and its assumptions
 
-De businessmetriek is de **europroxy per volgeboekte nacht**. Dit document zegt wat ze meet, onder
-welke voorwaarden ze klopt, en wat ze niet mag beweren. De rekensommen staan als tests in
-`tests/test_businessrekening.py`; de cijfers komen uit `python -m src.research.experiments`
+The business metric is the **euro proxy per fully booked night**. This document says what it
+measures, when it is right, and what it may not claim. The calculations are tests in
+`tests/test_businessrekening.py`; the figures come from `python -m src.research.experiments`
 (`results/audit/`).
 
-## De formule
+## The formula
 
-Per hotel-nacht, met k het advies, C het echte aantal annulaties en adr de prijs per nacht:
+Per hotel night, with k the advice, C the real number of cancellations and adr the price per night:
 
 ```
 euro = adr × ( r × min(k, C)  −  w × max(k − C, 0) )
 ```
 
-| Symbool | Waarde | Betekenis | Bron |
+| Symbol | Value | Meaning | Source |
 |---|---|---|---|
-| r | 0,5 | marge op een extra verkochte kamer, als deel van adr | aanname uit deel 1, geen hotelgegevens |
-| w | 2,0 | kost van een doorverwezen gast: ander hotel, vervoer, compensatie, imago | aanname uit deel 1, geen hotelgegevens |
-| drempel | w / (r + w) = 0,80 | de k-de kamer loont zolang P(minstens k annulaties) ≥ 0,80 | volgt uit r en w (`test_drempel_volgt_uit_r_en_w`) |
+| r | 0.5 | margin on an extra room sold, as a share of adr | assumption from part 1, no hotel data |
+| w | 2.0 | cost of a guest who has to move to another hotel: that hotel, transport, compensation, reputation | assumption from part 1, no hotel data |
+| threshold | w / (r + w) = 0.80 | the k-th room pays off as long as P(at least k cancellations) ≥ 0.80 | follows from r and w (`test_drempel_volgt_uit_r_en_w`) |
 
-## Wanneer de formule klopt
+## When the formula is right
 
-`profit()` kent alleen k en C, niet hoeveel kamers het hotel heeft of hoeveel er al verkocht zijn.
-Ze klopt precies als twee dingen waar zijn:
+`profit()` only knows k and C, not how many rooms the hotel has or how many are already sold. It is
+exactly right if two things are true:
 
-1. **De nacht is op het beslismoment precies volgeboekt.** Dan komt elke annulatie als lege kamer
-   vrij, en elke extra verkochte kamer boven de annulaties is een gast te veel.
-2. **Elke extra kamer wordt ook verkocht.** Er is genoeg vraag.
+1. **The night is exactly full on the decision date.** Then every cancellation frees a room, and
+   every extra room sold beyond the cancellations is one guest too many.
+2. **Every extra room is really sold.** There is enough demand.
 
-`profit_physical()` in `src/nights.py` rekent met de kamers zelf (geboekt, capaciteit, C, k). Bij
-geboekt = capaciteit geeft ze exact hetzelfde als `profit()`
-(`test_proxy_is_exact_als_de_nacht_precies_vol_is`). Daarbuiten wijkt de proxy af:
+`profit_physical()` in `src/nights.py` calculates with the rooms themselves (booked, capacity, C, k).
+With booked = capacity it gives exactly the same as `profit()`
+(`test_proxy_is_exact_als_de_nacht_precies_vol_is`). In other cases the proxy is off:
 
-| Situatie | Voorbeeld | `profit()` | `profit_physical()` | Test |
+| Situation | Example | `profit()` | `profit_physical()` | Test |
 |---|---|---|---|---|
-| precies vol | 100 geboekt, 100 kamers, C = 10, k = 5 | +250 € | +250 € | `test_proxy_is_exact_…` |
-| al overboekt | 110 geboekt, 100 kamers, C = 10, k = 5 | +250 € | −1 000 € | `test_proxy_mist_een_overboeking_die_er_al_was` |
-| kamers vrij | 90 geboekt, 100 kamers, C = 10, k = 15 | −500 € | +750 € | `test_proxy_onderschat_bij_lege_kamers` |
+| exactly full | 100 booked, 100 rooms, C = 10, k = 5 | +250 € | +250 € | `test_proxy_is_exact_…` |
+| already overbooked | 110 booked, 100 rooms, C = 10, k = 5 | +250 € | −1,000 € | `test_proxy_mist_een_overboeking_die_er_al_was` |
+| rooms free | 90 booked, 100 rooms, C = 10, k = 15 | −500 € | +750 € | `test_proxy_onderschat_bij_lege_kamers` |
 
-(adr = 100 €, r = 0,5, w = 2.) Hoeveel kamers er op het beslismoment verkocht waren, staat niet in
-de export. Daarom blijft de evaluatie bij de proxy, en heet ze ook zo.
+(adr = 100 €, r = 0.5, w = 2.) The export does not say how many rooms were sold on the decision date.
+That is why the evaluation stays with the proxy, and calls it that.
 
-## Wat "volgeboekt" hier betekent
+## What "fully booked" means here
 
-`assess()` noemt een nacht volgeboekt als de **gerealiseerde** bezetting (alle boekingen die
-uitcheckten, ook Non Refund en late boekingen) minstens 95 % van de capaciteit is. Drie begrippen
-lopen dus uiteen:
+`assess()` calls a night fully booked if the **realised** occupancy (all bookings that checked out,
+including Non Refund and late bookings) is at least 95 % of the capacity. So there are three different
+ideas:
 
-| Begrip | Meetbaar in deze export? |
+| Idea | Can this export measure it? |
 |---|---|
-| achteraf drukke nacht (gerealiseerde bezetting ≥ 95 %) | ja, dit gebruikt de evaluatie |
-| op het beslismoment volgeboekt | nee: de stand van de verkoop op T staat er niet in |
-| nacht met aantoonbare extra vraag | nee: geweigerde aanvragen staan er niet in |
+| a night that turned out busy (realised occupancy ≥ 95 %) | yes, the evaluation uses this |
+| fully booked on the decision date | no: the state of the sales on T is not in it |
+| a night with proven extra demand | no: refused requests are not in it |
 
-De businessmetriek is dus: **de europroxy op nachten die achteraf druk bleken.** Dat is een
-retrospectieve selectie. Ze zegt welke nachten er toe deden, niet welke nachten de revenue manager
-op het beslismoment als vol zag. De capaciteit zelf is ook geschat (99ste percentiel van de bezette
-kamers in de training: City 226, Resort 184).
+The business metric is therefore: **the euro proxy on nights that turned out busy.** That is a
+selection in hindsight. It says which nights mattered, not which nights the revenue manager saw as
+full on the decision date. The capacity itself is also estimated (99th percentile of the occupied
+rooms in the training: City 226, Resort 184).
 
-## Nominale zekerheid tegenover gemeten overschrijding
+## Nominal certainty against the measured share of nights with too many rooms sold
 
-0,80 is een **nominaal** zekerheidsniveau: als de verdeling van het aantal annulaties klopt, komen
-er op hoogstens 20 % van de nachten minder kamers vrij dan k. Gemeten (`too_many`), zonder maximum:
+0.80 is a **nominal** level of certainty: if the distribution of the number of cancellations is right,
+fewer than k rooms come free on at most 20 % of the nights. Measured (`too_many`), without a maximum:
 
-| | validatie | test |
+| | validation | test |
 |---|---|---|
-| boosting, met spreidingsfactor | 11 % | 16 % |
-| boosting, zonder spreidingsfactor (factor 1) | 16 % | 33 % |
-| vuistregel, met spreidingsfactor | 23 % | 31 % |
+| boosting, with spread factor | 11 % | 16 % |
+| boosting, without spread factor (factor 1) | 16 % | 33 % |
+| rule of thumb, with spread factor | 23 % | 31 % |
 
-Met de spreidingsfactor houdt boosting de belofte. Zonder factor niet: groepen annuleren samen, en
-de spreiding is breder dan die van losse annulaties. Met het oude maximum van 5 % lag de
-overschrijding op 5 %, maar dat kwam doordat het maximum k afkapte, niet door de zekerheid.
+With the spread factor, boosting keeps the promise. Without the factor it does not: groups cancel
+together, so the spread is wider than that of separate cancellations. With the old maximum of 5 %,
+this share was 5 %, but that was because the maximum cut off k, not because of the certainty.
 
-## Gevoeligheid
+## Sensitivity
 
-Twee verschillende vragen, twee tabellen.
+Two different questions, two tables.
 
-**Robuustheid: het beleid ligt vast (zekerheid 0,80), de bedragen veranderen**
-(`robustness.csv`). Bij alle negen combinaties van r ∈ {0,3; 0,5; 0,7} en w ∈ {1; 2; 3} blijft
-het beleid beter dan niets doen (k = 0), op de validatie en op de test. Op de test ligt het tussen
-307 € (r 0,3, w 3) en 1 122 € (r 0,7, w 1) per volle nacht.
+**Robustness: the policy is fixed (certainty 0.80), the amounts change** (`robustness.csv`). For all
+nine combinations of r ∈ {0.3; 0.5; 0.7} and w ∈ {1; 2; 3}, the policy stays better than doing nothing
+(k = 0), on the validation and on the test. On the test it lies between 307 € (r 0.3, w 3) and
+1,122 € (r 0.7, w 1) per full night.
 
-**Scenario-optimum: per r en w mag het beleid opnieuw gekozen worden** (`scenario_optimum.csv`).
-De theorie geeft w / (r + w). Zonder maximum volgt het beste punt op de validatie de theorie:
-r 0,5 en w 1 geeft 0,67 in theorie en 0,65 op de validatie, r 0,7 en w 1 geeft 0,59 en 0,60. Met
-het oude maximum bleef het beste punt op 0,825 staan, welke bedragen je ook nam: het maximum
-maakte de curve ongevoelig voor de kosten. De drempel wordt uit de bedragen afgeleid, met een
-bootstrap als controle (zie justification.md).
+**Best policy per scenario: for each r and w the policy may be chosen again**
+(`scenario_optimum.csv`). The theory gives w / (r + w). Without a maximum, the best point on the
+validation follows the theory: r 0.5 and w 1 gives 0.67 in theory and 0.65 on the validation, r 0.7
+and w 1 gives 0.59 and 0.60. With the old maximum, the best point stayed at 0.825 whatever amounts you
+took: the maximum made the curve insensitive to the costs. The threshold is derived from the amounts,
+with a bootstrap as a check (see justification.md).
 
-## Het maximum per nacht: weggehaald
+## The maximum per night: removed
 
-In deel 1 mocht het hotel nooit meer dan 5 % van de capaciteit overboeken. Dat maximum bond in
-City op 98 % van de testnachten en maakte de modellen in euro's kunstmatig gelijk
-(`without_brake.csv`). Het is weggehaald (`advice.max_share: null`). Wat een maximum zou kosten
-en opleveren (`maximum.csv`, boosting):
+In part 1 the hotel could never overbook more than 5 % of its capacity. In City, that maximum was
+reached on 98 % of the test nights and made the models look equal in euros (`without_brake.csv`). It
+was removed (`advice.max_share: null`). What a maximum would cost and bring (`maximum.csv`,
+boosting):
 
-| max_share | € per volle nacht, validatie | test | doorverwezen per volle nacht, test |
+| max_share | € per full night, validation | test | guests moved per full night, test |
 |---|---|---|---|
-| 5 % (deel 1) | 357 | 633 | 0,09 |
-| 7,5 % | 476 | 705 | 0,36 |
-| 10 % | 479 | 721 | 0,50 |
-| **geen (huidig)** | **480** | **715** | 0,54 |
+| 5 % (part 1) | 357 | 633 | 0.09 |
+| 7.5 % | 476 | 705 | 0.36 |
+| 10 % | 479 | 721 | 0.50 |
+| **none (current)** | **480** | **715** | 0.54 |
 
-Tussen 10 % en geen maximum is er nauwelijks verschil: daar bindt een maximum bijna nooit meer.
-Wil het hotel de gast extra beschermen, dan kan het met `max_share` een maximum terugzetten; de
-afweging tussen euro's en doorverwezen gasten staat in deze tabel.
+Between 10 % and no maximum there is hardly any difference: there, a maximum is almost never reached.
+If the hotel wants to protect the guest more, it can set a maximum again with `max_share`; this table
+shows the balance between euros and guests moved.
 
-## Wat niet mag worden beweerd
+## What may not be claimed
 
-- dat het advies x € per nacht **oplevert**: het is een proxy onder de aannames hierboven
-- dat 0,80 een **gegarandeerde** veiligheid is: het is nominaal, gemeten ligt het lager
-- dat een nacht **op het beslismoment** vol was
+- that the advice **earns** x € per night: it is a proxy under the assumptions above
+- that 0.80 is a **guaranteed** safety: it is nominal, the table above shows what was measured
+- that a night was full **on the decision date**
 
-## Uitrol
+## Rollout
 
-Zolang r, w en de vraag naar extra kamers niet met hotelgegevens onderbouwd zijn, hoort het advies
-in **shadow mode**: loggen naast wat de revenue manager zelf beslist, zonder automatische
-overboeking, en achteraf vergelijken. Dat hoort bij deel 3.
+As long as r, w and the demand for extra rooms are not backed by hotel data, the advice belongs in
+**shadow mode**: logged next to what the revenue manager decides, without automatic overbooking, and
+compared afterwards. That is part 3.

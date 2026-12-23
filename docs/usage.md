@@ -1,122 +1,122 @@
-# Gebruik: een advies vragen, de uitvoer lezen, fouten oplossen
+# Usage: ask for advice, read the output, fix errors
 
-Voor wie het project wil *gebruiken*. Installeren en trainen staat in de
-[README](../README.md#run-it-locally). Voorbeelden gebruiken `python`; neem de Python uit je
-venv (`.venv/bin/python` of `.\.venv\Scripts\python.exe`).
+For people who want to *use* the project. How to install and train is in the
+[README](../README.md#run-it-locally). The examples use `python`; take the Python from your venv
+(`.venv/bin/python` or `.\.venv\Scripts\python.exe`).
 
-## Ik heb een CSV en wil advies
+## I have a CSV and want advice
 
 ```bash
 python -m src.predict data/new_bookings.csv --night 2017-08-15 --as-of 2017-07-16 --output advice.csv
 ```
 
-| Optie | Wat | Standaard |
+| Option | What | Default |
 |---|---|---|
-| `--night` | de nacht waarvoor je advies wilt (JJJJ-MM-DD) | de eerste aankomst in het bestand |
-| `--as-of` | het beslismoment: precies 30 dagen vóór de nacht | aangenomen als nacht − 30 dagen, met een waarschuwing |
-| `--output` | csv met het advies per hotel | niets weggeschreven |
-| `--metrics-json` | json met de tijd per fase en de geheugenpiek | niets weggeschreven |
-| `--config` | een andere config | `configs/default.yaml` |
-| `--without-schema` | de invoer niet valideren | **alleen voor diagnose** |
+| `--night` | the night you want advice for (YYYY-MM-DD) | the first arrival in the file |
+| `--as-of` | the decision date: exactly 30 days before the night | taken as night − 30 days, with a warning |
+| `--output` | CSV with the advice per hotel | nothing is written |
+| `--metrics-json` | JSON with the time per phase and the peak memory | nothing is written |
+| `--config` | another config | `configs/default.yaml` |
+| `--without-schema` | do not validate the input | **for diagnosis only** |
 
-Het CSV-bestand bevat de boekingen die op het beslismoment nog actief zijn, met de kolommen van de
-export (zie [inputcontract.md](inputcontract.md)). Een geldig voorbeeld: `data/new_bookings.csv`.
+The CSV file holds the bookings that are still active on the decision date, with the columns of the
+export (see [inputcontract.md](inputcontract.md)). A valid example: `data/new_bookings.csv`.
 
-## Wat betekenen de woorden?
+## What do the words mean?
 
-| Woord | Betekenis |
+| Word | Meaning |
 |---|---|
-| **nacht** | de nacht waarvoor het hotel beslist hoeveel kamers het extra verkoopt |
-| **as_of** (beslismoment) | wanneer het hotel beslist: 30 dagen vóór de aankomst (contract A, [besliscontract.md](besliscontract.md)). Voor één adviesnacht is dat nacht − 30 dagen |
-| **kans** | per boeking: de kans dat ze nog geannuleerd wordt of een no-show wordt |
-| **verwacht** | per hotel-nacht: de som van die kansen, het verwachte aantal vrijgekomen kamers |
-| **k** | zoveel kamers mag het hotel extra verkopen. Gekozen zodat er met 80 % zekerheid minstens k kamers vrijkomen |
-| **maximum** | de bovengrens voor k (de geschatte capaciteit) |
+| **night** | the night for which the hotel decides how many extra rooms it sells |
+| **as_of** (decision date) | when the hotel decides: 30 days before the arrival (contract A, [besliscontract.md](besliscontract.md)). For one advice night that is night − 30 days |
+| **probability** | per booking: the probability that it is still cancelled or becomes a no-show |
+| **expected** | per hotel night: the sum of those probabilities, the expected number of rooms that come free |
+| **k** | how many extra rooms the hotel may sell. Chosen so that at least k rooms come free with 80 % certainty |
+| **maximum** | the upper limit for k (the estimated capacity) |
 
-## Welke boekingen tellen niet mee?
+## Which bookings do not count?
 
-Een boeking kan geldig zijn (het schema keurt ze goed) en toch buiten het **toepassingsdomein**
-van het model vallen. Die boekingen tellen niet mee, en staan met hun reden in
-`<output>.excluded.csv`, bijvoorbeeld `advice.csv.excluded.csv`.
+A booking can be valid (the schema accepts it) and still fall outside the **scope** of the model.
+Those bookings do not count. They are listed with their reason in `<output>.excluded.csv`, for
+example `advice.csv.excluded.csv`.
 
-| Reden | Betekenis |
+| Reason | Meaning |
 |---|---|
-| `non_refund` | niet-terugbetaalbaar: in de data gedraagt dit zich niet als echte boekingen |
-| `adr_too_low`, `adr_too_high` | prijs per nacht 0 of minder, of 1 000 of meer |
-| `zero_nights` | een verblijf van nul nachten |
-| `lead_time_below_horizon` | geboekt minder dan 30 dagen vóór aankomst: op het beslismoment nog niet gekend |
-| `already_arrived` | de gast is op het beslismoment al aangekomen |
+| `non_refund` | non-refundable: in the data these do not behave like real bookings |
+| `adr_too_low`, `adr_too_high` | price per night of 0 or less, or of 1,000 or more |
+| `zero_nights` | a stay of zero nights |
+| `lead_time_below_horizon` | booked less than 30 days before arrival: not yet known on the decision date |
+| `already_arrived` | the guest has already arrived on the decision date |
 
-De volledige regels: [inputcontract.md](inputcontract.md) en `src/scope.py`.
+The full rules: [inputcontract.md](inputcontract.md) and `src/scope.py`.
 
-## Welke bestanden worden geschreven?
+## Which files are written?
 
-| Opdracht | Schrijft |
+| Command | Writes |
 |---|---|
-| `src.predict ... --output advice.csv` | `advice.csv`, `advice.csv.excluded.csv`, en een regel in `logs/predict.log` |
+| `src.predict ... --output advice.csv` | `advice.csv`, `advice.csv.excluded.csv`, and a line in `logs/predict.log` |
 | `src.predict ... --metrics-json m.json` | `m.json` |
-| de API | JSON in `logs/api.log` en op de console: een regel per verzoek (`"kind": "request"`) en een regel per boeking met invoer, kans, latency en modelversie (`"kind": "prediction"`) |
+| the API | JSON in `logs/api.log` and on the console: one line per request (`"kind": "request"`) and one line per booking with input, probability, latency and model version (`"kind": "prediction"`) |
 
-`src.predict` verandert niets aan het model of aan `results/`.
+`src.predict` changes nothing in the model or in `results/`.
 
-## Dezelfde taak via de API
+## The same task through the API
 
-Start de service (blijft draaien tot `Ctrl+C`):
+Start the service (it runs until `Ctrl+C`):
 
 ```bash
 python -m uvicorn src.serving.api:app --port 8000
 ```
 
-| Endpoint | Wat |
+| Endpoint | What |
 |---|---|
-| `POST /advice` | `{"night", "as_of", "bookings": [...]}` → advies k per hotel, uitgesloten boekingen met reden, latency |
-| `POST /probabilities` | `{"bookings": [...]}` → de kans per boeking, zonder advies |
-| `GET /health` | draait de service, en welk model (`run_id`, `commit`) |
-| `GET /docs` | interactieve documentatie: verzoeken proberen in de browser |
+| `POST /advice` | `{"night", "as_of", "bookings": [...]}` → advice k per hotel, excluded bookings with their reason, latency |
+| `POST /probabilities` | `{"bookings": [...]}` → the probability per booking, without advice |
+| `GET /health` | whether the service runs, and which model (`run_id`, `commit`) |
+| `GET /docs` | interactive documentation: try requests in the browser |
 
-Eén verzoek bevat alle boekingen van één nacht, voor beide hotels:
+One request holds all bookings of one night, for both hotels:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/advice -H "content-type: application/json" \
   -d '{"night": "2017-08-15", "as_of": "2017-07-16", "bookings": [{"hotel": "City Hotel", "lead_time": 45, "arrival_date_year": 2017, "arrival_date_month": "August", "arrival_date_day_of_month": 15, "stays_in_weekend_nights": 1, "stays_in_week_nights": 2, "adults": 2, "children": 0, "babies": 0, "meal": "BB", "country": "PRT", "market_segment": "Online TA", "distribution_channel": "TA/TO", "is_repeated_guest": 0, "previous_cancellations": 0, "previous_bookings_not_canceled": 0, "reserved_room_type": "A", "deposit_type": "No Deposit", "customer_type": "Transient", "agent": 9, "adr": 120.0}]}'
 ```
 
-De API heeft geen MLflow-server en geen internet nodig: alleen de drie modelbestanden.
+The API needs no MLflow server and no internet: only the three model files.
 
-## Foutmeldingen en wat je doet
+## Error messages and what to do
 
-| Melding | Betekenis | Wat je doet |
+| Message | Meaning | What to do |
 |---|---|---|
-| `No manifest in ... Train again with python -m src.train.` | er staat nog geen complete modelset op de verwachte plek | train eerst |
-| `Model, advice and config do not belong together: ...` | de bestanden komen niet uit dezelfde training, of de config is sindsdien veranderd | train opnieuw met de bedoelde config. Schakel de controle niet uit |
-| `Not saved. Failed gate(s): ...` (bij trainen) | het model haalt een kwaliteits- of snelheidsvoorwaarde niet | lees welke poort; `--without-gates` is alleen voor benchmarks |
-| `... does not match the schema:` met een regel per controle | de invoer heeft een fout type, bereik of waarde | verbeter de kolommen die genoemd worden |
-| `Contract A: the decision date is 30 days before the advice night ...` (reden `as_of_not_contract_a`) | `--as-of` past niet bij `--night` | gebruik nacht − 30 dagen, of laat `--as-of` weg |
-| `No booking is within the scope of the model.` (`everything_out_of_scope`) | elke boeking werd uitgesloten | kijk naar de redenen hierboven |
-| `No booking stays in the night of ...` (`no_portfolio`) | niemand verblijft die nacht | kies de juiste nacht of het juiste bestand |
-| `No bookings in the request.` (`empty`) | een lege lijst | stuur minstens één boeking |
-| `WARNING ... The model was not trained on agent = ...` | een categorie die het model nooit zag | een waarschuwing, geen fout: het advies wordt gegeven |
+| `No manifest in ... Train again with python -m src.train.` | there is no complete set of model files in the expected place yet | train first |
+| `Model, advice and config do not belong together: ...` | the files do not come from the same training, or the config has changed since | train again with the config you want. Do not switch the check off |
+| `Not saved. Failed gate(s): ...` (while training) | the model fails a quality or speed condition | read which gate; `--without-gates` is only for benchmarks |
+| `... does not match the schema:` with a line per check | the input has a wrong type, range or value | correct the columns it names |
+| `Contract A: the decision date is 30 days before the advice night ...` (reason `as_of_not_contract_a`) | `--as-of` does not match `--night` | use night − 30 days, or leave out `--as-of` |
+| `No booking is within the scope of the model.` (`everything_out_of_scope`) | every booking was excluded | look at the reasons above |
+| `No booking stays in the night of ...` (`no_portfolio`) | nobody stays that night | choose the right night or the right file |
+| `No bookings in the request.` (`empty`) | an empty list | send at least one booking |
+| `WARNING ... The model was not trained on agent = ...` | a category the model never saw | a warning, not an error: the advice is given |
 
-Via de API krijgt elke fout in de invoer een **422**, nooit een stacktrace:
+Through the API, every error in the input gets a **422**, never a stack trace:
 
-- `{"error": "invalid input", "fields": [...]}`: een veld ontbreekt of heeft een verkeerd type;
-- `{"error": "input does not match the schema", "fields": [...]}`: het schema keurt af;
-- `{"error": "out of scope", "reason": "...", "message": "..."}`: buiten het besliscontract.
+- `{"error": "invalid input", "fields": [...]}`: a field is missing or has the wrong type;
+- `{"error": "input does not match the schema", "fields": [...]}`: the schema rejects it;
+- `{"error": "out of scope", "reason": "...", "message": "..."}`: outside the decision contract.
 
-Elk geval staat getest in `results/software/error_behaviour.csv`.
+Every case is tested in `results/software/error_behaviour.csv`.
 
-## Omgevingsvariabelen
+## Environment variables
 
-Voor gewoon lokaal gebruik heb je er geen nodig. Een `.env`-bestand wordt **niet** gelezen: zet
-een variabele in je terminal of in Docker.
+For normal local use you need none. A `.env` file is **not** read: set a variable in your terminal
+or in Docker.
 
-| Variabele | Waarvoor | Standaard |
+| Variable | What for | Default |
 |---|---|---|
-| `OVERBOOKING_CONFIG` | een andere config voor de API (de CLI gebruikt `--config`) | `configs/default.yaml` |
-| `OVERBOOKING_LOG_FORMAT` | `json` of `text` | `text`; het image zet `json` |
-| `MLFLOW_TRACKING_URI` | waar experimenten en modelversies bewaard worden | `mlflow.db` (SQLite) in de projectmap |
-| `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` | aantal rekenthreads | het image zet `1` |
-| `RENDER_GIT_COMMIT` | de commit die `/health` toont | Render zet ze zelf |
+| `OVERBOOKING_CONFIG` | another config for the API (the command line uses `--config`) | `configs/default.yaml` |
+| `OVERBOOKING_LOG_FORMAT` | `json` or `text` | `text`; the image sets `json` |
+| `MLFLOW_TRACKING_URI` | where experiments and model versions are kept | `mlflow.db` (SQLite) in the project folder |
+| `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` | number of compute threads | the image sets `1` |
+| `RENDER_GIT_COMMIT` | the commit that `/health` shows | Render sets it |
 
 ## Monitoring
 
@@ -132,21 +132,21 @@ python -m benchmarks.live_load https://<service>.onrender.com   # time per phase
 `report` gives the number of requests and predictions, the median and p95 of the latency, the
 distribution of the probabilities and of k, and the columns with drift.
 
-Twee opdrachten, voor na de dagelijkse batch:
+Two commands to run after the daily batch:
 
 ```bash
 python -m src.serving.monitoring check
 ```
 
-leest de API-logs van de laatste 24 uur (`--hours` voor een ander venster) en schrijft alarmen naar
-`output/alerts.jsonl`: p95 boven de grens, 5xx-fouten, veel onbekende categorieën, invoerdrift per
-kolom, of helemaal geen verzoeken.
+reads the API logs of the last 24 hours (`--hours` for another window) and writes alarms to
+`output/alerts.jsonl`: p95 above the limit, 5xx errors, many unknown categories, input drift per
+column, or no requests at all.
 
 ```bash
 python -m src.serving.monitoring labels --nights results/business/replay.csv
 ```
 
-rekent achteraf, zodra de echte annulaties bekend zijn, per hotel en per vier weken uit hoe vaak
-er te veel kamers verkocht werden. De csv heeft per hotel-nacht de kolommen `hotel`, `night`, `k`,
-`expected` en `actual`. Let op: dit overschrijft `results/monitoring/risk_after_the_night.csv`
-(gecommit). Met de replay als invoer komt er exact hetzelfde uit.
+calculates afterwards, once the real cancellations are known, how often too many rooms were sold, per
+hotel and per four weeks. The CSV has the columns `hotel`, `night`, `k`, `expected` and `actual` per
+hotel night. Note: this overwrites `results/monitoring/risk_after_the_night.csv` (committed). With
+the replay as input, the outcome is exactly the same.

@@ -1,29 +1,30 @@
-# Optimalisaties: gemeten of onderbouwd afgewezen
+# Optimisations: measured, or rejected with a reason
 
-Les 06 p. 21 noemt wat je doet "als het te duur wordt": GPU-sharing, multi-model serving, caching,
-compilatie en een kleiner model. Een optimalisatie zonder gemeten bottleneck is een demonstratie,
-geen verbetering. Daarom: per optimalisatie een hypothese, een vooraf vastgelegde beslisregel
-(`configs/experiments/`), een meting en een besluit, ook als het besluit "afwijzen" is.
+Lesson 06 p. 21 lists what to do "when it gets too expensive": GPU sharing, multi-model serving,
+caching, compilation and a smaller model. An optimisation without a measured bottleneck is a
+demonstration, not an improvement. That is why every optimisation has a hypothesis, a decision rule
+fixed in advance (`configs/experiments/`), a measurement and a decision, also if the decision is
+"reject".
 
-Alle tijden: de kern (`run_job()`, zonder HTTP), `OMP_NUM_THREADS=1`, op de desktop uit
-`results/software/raw_runs.csv`. Elke variant heeft een MLflow-run in het experiment met dezelfde
-naam (`results/runs.csv`).
+All times: the core (`run_job()`, without HTTP), `OMP_NUM_THREADS=1`, on the desktop in
+`results/software/raw_runs.csv`. Every variant has an MLflow run in the experiment with the same name
+(`results/runs.csv`).
 
-| Optimalisatie | Hypothese | Gemeten | Besluit | Bewijs |
+| Optimisation | Hypothesis | Measured | Decision | Evidence |
 |---|---|---|---|---|
-| **Eén keer voorspellen** (E1, taak 1.5) | de opdrachtregel voorspelde twee keer dezelfde kansen | normale workload: p50 284 → 211 ms (−26 %, 95 %-interval van het verschil −92 tot −62 ms); 10 000 boekingen: 1 165 → 570 ms (−51 %). Uitvoer identiek | **overgenomen** | `e1_double_inference.csv` |
-| **Eén nacht zonder uitrollen** (E9, taak 1.6) | `per_night()` rolt elk verblijf uit tot boeking-nachten en filtert pas daarna op de adviesnacht | aggregatie alleen: normaal 32 → 29 ms (p50), 100 000 boekingen 466 → 250 ms. Geheugenpiek van de aggregatie: −52 % (normaal), −74 % (lange verblijven), −63 % (100 000). Latency van de hele kern: binnen de ruis (normaal p95 188 → 172 ms, kort verblijf zelfs hoger door één uitschieter). Uitvoer identiek (20 willekeurige gevallen in `tests/test_nights.py`) | **overgenomen** op het geheugencriterium (≥ 20 % lager). De latencywinst is níet aangetoond: de aggregatie is een klein deel van de kern. *Noot (22-11):* sinds de overname vervangt E9 de juiste functie niet meer, dus een herhaling had twee keer dezelfde kern gemeten; hersteld met een teller die per variant bewijst welke aggregatie draaide. De cijfers hier zijn van vóór de overname en blijven geldig | `e9_aggregation.csv` |
-| **Batch tegenover online** (taak 1.7, naar les 07 p. 8) | elke aanroep heeft een vaste kost; k hangt af van alle boekingen van een nacht samen | normale portefeuille (358 boekingen): batch 187 ms (p50); online, één aanroep per boeking 31,6 s (**169× trager**); online met het model geladen per verzoek 55,5 s (**297×**). Alleen batch blijft binnen de grens van 1 000 ms | **batch** | `mode.csv` |
-| **Modelbestand comprimeren** (taak 1.8) | kleiner bestand, iets trager laden | `compress=0` 254 KB, laden in een vers proces 3,29 s (p50); `compress=3` 79 KB, 3,49 s (+6 %); `compress=9` 72 KB, 4,79 s (+46 %). Het laden zelf is vooral scikit-learn importeren: het bestand is niet de bottleneck | **compress=3 overgenomen** (beslisregel: < 10 % trager laden). Zelfde kansen (assert) | `artifact.csv` |
-| **Compilatie (ONNX, TensorRT)** | loont alleen als voorspellen een groot deel van de latency is | voorspellen is 27–29 % van de kernlatency (normale workload) | **afgewezen**: onder de vooraf vastgelegde drempel van 30 %; zelfs 10× sneller voorspellen geeft dan < 27 % winst | `artifact.csv` (`share_predict`) |
-| **Meer threads** | meer threads versnellen het voorspellen | eerste meting ongeldig (parallelle tests). Opnieuw in de container met 2 vCPU: 2 threads p95 124 en 85 ms, 1 thread 90 ms; geen consistente winst, wel 30 % meer CPU per advies | **afgewezen**: 1 thread | `sizing.csv` |
-| **GPU** | — | CPU-p95 van de kern ruim onder de grens van 1 000 ms (zie [softwaremetric.md](softwaremetric.md)); een boommodel op honderden rijen heeft geen GPU-voordeel. Les 06 p. 15: "Een GPU die nooit afgezet wordt, is de duurste fout in dit vak" | **afgewezen** | `summary.csv` |
-| **Quantization, pruning** | kleiner, sneller model | het model is 79 KB en voorspellen is < 30 % van de latency; er valt niets te winnen dat de grens raakt | **afgewezen** met hetzelfde getal als compilatie | `artifact.csv` |
-| **Caching** (model geladen houden) | het model per verzoek laden kost meer dan het voorspellen | online met laden per verzoek 55,5 s tegenover 31,6 s zonder (normale portefeuille, één aanroep per boeking). De API laadt het model één keer bij het opstarten | **overgenomen** (API) | `mode.csv`, `src/serving/api.py` |
-| **Featureselectie / kleiner model** | minder features of een eenvoudiger model is sneller | zie de complexiteitsladder (taak 3.7) en de conservatieve featureset (taak 3.9) | zie daar | `complexity.csv` |
-| **Kleiner image** (multi-stage, slank) | minder om te downloaden en te bewaren | 670 MB tegenover 2 776 MB (4,1× kleiner), bouwen 62 tegenover 129 s; latency en koude start gelijkwaardig (p50 70 tegenover 83 ms, koude start 3,6 tegenover 3,2 s) | **overgenomen** | `container.csv` |
-| **Kleinere instance** (les 06 p. 16) | de grens laat ruimte | 0,5 vCPU / 512 MB: p95 259 ms, 100 000 boekingen zonder OOM | **overgenomen** in `compose.yaml` | `sizing.csv` |
-| **Horizontaal schalen** (les 06 p. 19) | meer containers, meer throughput | één container (0,5 vCPU) houdt 2 verzoeken/s binnen de grens, twee of vier achter nginx 8/s. Vandaag is het 1 verzoek per dag | **mogelijk, niet nodig** | `load.csv` |
-| **Batchjob tegenover service** | een job per ochtend kost niets tussendoor | job (vers container): 3,9 s per advies; service: 0,07–0,2 s, maar ze draait altijd (0,04 € per maand) | **beide**: service voor de API, job voor de dagelijkse planning | `comparison.csv`, `batchjob.csv` |
+| **Predict once** (E1) | the command line predicted the same probabilities twice | normal workload: p50 284 → 211 ms (−26 %, 95 % interval of the difference −92 to −62 ms); 10,000 bookings: 1,165 → 570 ms (−51 %). Identical output | **adopted** | `e1_double_inference.csv` |
+| **One night without writing out every stay** (E9) | `per_night()` writes out every stay into booking nights and only then filters on the advice night | aggregation only: normal 32 → 29 ms (p50), 100,000 bookings 466 → 250 ms. Peak memory of the aggregation: −52 % (normal), −74 % (long stays), −63 % (100,000). Latency of the whole core: within the noise (normal p95 188 → 172 ms, short stay even higher because of one outlier). Identical output (20 random cases in `tests/test_nights.py`) | **adopted** on the memory criterion (≥ 20 % lower). The gain in latency is not demonstrated: the aggregation is a small part of the core. *Note (22 November):* since the adoption, E9 no longer replaced the right function, so a repeat would have measured the same core twice; fixed with a counter that proves per variant which aggregation ran. The figures here are from before the adoption and stay valid | `e9_aggregation.csv` |
+| **Batch against online** (after lesson 07 p. 8) | every call has a fixed cost; k depends on all bookings of a night together | normal portfolio (358 bookings): batch 187 ms (p50); online, one call per booking 31.6 s (**169× slower**); online with the model loaded per request 55.5 s (**297×**). Only batch stays within the limit of 1,000 ms | **batch** | `mode.csv` |
+| **Compress the model file** | smaller file, slightly slower to load | `compress=0` 254 KB, loading in a new process 3.29 s (p50); `compress=3` 79 KB, 3.49 s (+6 %); `compress=9` 72 KB, 4.79 s (+46 %). The loading itself is mostly importing scikit-learn: the file is not the bottleneck | **compress=3 adopted** (decision rule: < 10 % slower to load). Same probabilities (assert) | `artifact.csv` |
+| **Compilation (ONNX, TensorRT)** | only pays off if predicting is a large part of the latency | predicting is 27–29 % of the core latency (normal workload) | **rejected**: under the threshold of 30 % fixed in advance; even 10× faster predicting then gives < 27 % gain | `artifact.csv` (`share_predict`) |
+| **More threads** | more threads speed up predicting | first measurement invalid (tests ran at the same time). Again in the container with 2 vCPU: 2 threads p95 124 and 85 ms, 1 thread 90 ms; no consistent gain, but 30 % more CPU per advice | **rejected**: 1 thread | `sizing.csv` |
+| **GPU** | — | CPU p95 of the core far below the limit of 1,000 ms (see [softwaremetric.md](softwaremetric.md)); a tree model on hundreds of rows gains nothing from a GPU. Lesson 06 p. 15: a GPU that is never switched off is the most expensive mistake in this course | **rejected** | `summary.csv` |
+| **Quantization, pruning** | smaller, faster model | the model is 79 KB and predicting is < 30 % of the latency; there is nothing to gain that matters for the limit | **rejected** with the same figure as compilation | `artifact.csv` |
+| **Caching** (keep the model loaded) | loading the model per request costs more than predicting | online with loading per request 55.5 s against 31.6 s without (normal portfolio, one call per booking). The API loads the model once at startup | **adopted** (API) | `mode.csv`, `src/serving/api.py` |
+| **Feature selection / smaller model** | fewer features or a simpler model is faster | see the complexity ladder and the conservative feature set in [justification.md](justification.md) | see there | `complexity.csv` |
+| **Smaller image** (multi-stage, slim) | less to download and store | 670 MB against 2,776 MB (4.1× smaller), building 62 against 129 s; latency and cold start equivalent (p50 70 against 83 ms, cold start 3.6 against 3.2 s) | **adopted** | `container.csv` |
+| **Smaller instance** (lesson 06 p. 16) | the limit leaves room | 0.5 vCPU / 512 MB: p95 259 ms, 100,000 bookings without running out of memory | **adopted** in `compose.yaml` | `sizing.csv` |
+| **Scaling horizontally** (lesson 06 p. 19) | more containers, more throughput | one container (0.5 vCPU) handles 2 requests/s within the limit, two or four behind nginx 8/s. Today it is 1 request per day | **possible, not needed** | `load.csv` |
+| **Batch job against service** | one job per morning costs nothing in between | job (new container): 3.9 s per advice; service: 0.07–0.2 s, but it is always on (0.04 € per month) | **both**: service for the API, job for the daily schedule | `comparison.csv`, `batchjob.csv` |
 
-![Batch, online en model laden per verzoek, normale portefeuille](../results/figures/mode.png)
+![Batch, online and loading the model per request, normal portfolio](../results/figures/mode.png)

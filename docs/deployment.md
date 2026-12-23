@@ -1,7 +1,7 @@
 # Deployment: Render, Docker, compose en MLflow
 
-Voor wie het model wil uitrollen. Voor één advies op je eigen machine heb je dit niet nodig: zie
-de [README](../README.md). Waarom het zo draait: [defense.md](defense.md).
+For people who want to deploy the model. For one advice on your own machine you do not need this: see
+the [README](../README.md). Why it runs this way: [defense.md](defense.md).
 
 ## Render (the public URL)
 
@@ -50,42 +50,42 @@ docker build -t overbooking:local .
 docker run --rm -p 8000:8000 overbooking:local
 ```
 
-Het image (`Dockerfile`): Python 3.13 slim, alleen de runtime-pakketten, niet als root. Het model
-wordt getraind in de bouwstap. Het image zet JSON-logs en één rekenthread. 
-Het heeft geen MLflow en geen internet nodig.
+The image (`Dockerfile`): Python 3.13 slim, only the runtime packages, not as root. The model is
+trained in the build stage. The image sets JSON logs and one compute thread. It needs no MLflow and no
+internet.
 
-`benchmarks/Dockerfile.single` is een bewuste vergelijking (één stap, alle pakketten, ±2,8 GB) voor
-[softwaremetric.md](softwaremetric.md); niet gebruiken om uit te rollen. Bouwen vanuit de
-projectmap: `docker build -f benchmarks/Dockerfile.single -t overbooking:single .`
+`benchmarks/Dockerfile.single` is a deliberate comparison (one stage, all packages, about 2.8 GB) for
+[softwaremetric.md](softwaremetric.md); do not deploy it. Build it from the project folder:
+`docker build -f benchmarks/Dockerfile.single -t overbooking:single .`
 
-## Compose: API, batchjob, schalen
+## Compose: API, batch job, scaling
 
 ```bash
 docker compose up -d
 ```
 
-start de API (0,5 vCPU, 512 MB). De API krijgt een **willekeurige vrije poort**
-op je machine (`127.0.0.1::8000` in `compose.yaml`), dus niet per se 8000. Vraag ze op:
+starts the API (0.5 vCPU, 512 MB). The API gets a **random free port** on your machine
+(`127.0.0.1::8000` in `compose.yaml`), so not necessarily 8000. Ask which one:
 
 ```bash
 docker compose port api 8000
 ```
 
-De dagelijkse batch, met invoer in `input_data/` en uitvoer in `output/`:
+The daily batch, with input in `input_data/` and output in `output/`:
 
 ```bash
 docker compose --profile job run --rm advice-job input_data/today.csv --output output/advice.csv
 ```
 
-Vier API-containers achter nginx, op poort 8080:
+Four API containers behind nginx, on port 8080:
 
 ```bash
 docker compose --profile scale up -d --scale api=4
 ```
 
-De API-logs komen in `logs/api.log`; controleer ze met `python -m src.serving.monitoring check`
+The API logs go to `logs/api.log`; check them with `python -m src.serving.monitoring check`
 ([usage.md](usage.md#monitoring)).
 
-**Twee verschillende infrastructuren.** De softwaremetriek (p95 ≤ 1 000 ms) is gemeten op 1 vCPU
-en 1 GiB (`configs/benchmark.yaml`). Compose begrenst de API lokaal op 0,5 vCPU en 512 MB: de
-kleinste combinatie die de grens nog haalt (`results/serving/sizing.csv`).
+**Two different infrastructures.** The software metric (p95 ≤ 1,000 ms) was measured on 1 vCPU and
+1 GiB (`configs/benchmark.yaml`). Compose limits the local API to 0.5 vCPU and 512 MB: the smallest
+combination that still stays within the limit (`results/serving/sizing.csv`).

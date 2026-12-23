@@ -1,88 +1,87 @@
-# Businessmetriek: scenario's en een netto-raming
+# Business metric: scenarios and a net estimate
 
-De businessmetriek is de netto opbrengst per volgeboekte nacht tegenover niet overboeken
-(projectvoorstel deel 1). De europroxy (`profit()` in `src/nights.py`) rekent dat uit onder twee
-aannames: de nacht is op het beslismoment precies volgeboekt, en elke geadviseerde extra kamer
-wordt ook verkocht ([business_assumptions.md](business_assumptions.md)). Hier worden die aannames
-gevarieerd, en wordt een netto waarde per maand geraamd. Elke invoer is gelabeld: **gemeten**,
-**geraamd** of **aangenomen**.
+The business metric is the net revenue per fully booked night compared with not overbooking (project
+proposal, part 1). The euro proxy (`profit()` in `src/nights.py`) calculates it under two
+assumptions: the night is exactly full on the decision date, and every extra room advised is also sold
+([business_assumptions.md](business_assumptions.md)). This document varies those assumptions and
+estimates a net value per month. Every input is labelled: **measured**, **estimated** or **assumed**.
 
-Code: `src/research/business.py`. Vooraf vastgelegd: `configs/experiments/e8_business.yaml`,
-`e8b_roi.yaml`, `e8c_relation.yaml`. MLflow-experimenten met dezelfde naam.
+Code: `src/research/business.py`. Fixed in advance: `configs/experiments/e8_business.yaml`,
+`e8b_roi.yaml`, `e8c_relation.yaml`. The MLflow experiments have the same names.
 
-## 1. Businessstress: 108 scenario's (taak 4.1)
+## 1. Business stress test: 108 scenarios
 
-`profit_physical()` rekent met de echte kamers: hoeveel er op het beslismoment geboekt waren
-(`booked/capacity`), welk deel van de geadviseerde extra kamers verkocht wordt (`sale_probability`),
-hoe groot de capaciteit echt is, en wat een doorverwezen gast kost (`w`). Bij geboekt = capaciteit
-en verkoopkans 1 is het exact de proxy (`tests/test_businessrekening.py`).
+`profit_physical()` calculates with the real rooms: how many were booked on the decision date
+(`booked/capacity`), which share of the extra rooms advised is sold (`sale_probability`), how large the
+capacity really is, and what a guest who has to move to another hotel costs (`w`). With booked =
+capacity and a sale probability of 1 it is exactly the proxy (`tests/test_businessrekening.py`).
 
-Rooster: geboekt/capaciteit {0,95; 1,00; 1,03} × verkoopkans {0,5; 0,8; 1,0} × capaciteit
-{×0,9; ×1,0; ×1,1} × w {1,5; 2; 3; 4}. Validatie, volgeboekte nachten.
+Grid: booked/capacity {0.95; 1.00; 1.03} × sale probability {0.5; 0.8; 1.0} × capacity
+{×0.9; ×1.0; ×1.1} × w {1.5; 2; 3; 4}. Validation, fully booked nights.
 
-**€ per volle nacht, boosting − vuistregel** (capaciteit zoals geschat; de andere capaciteiten
-geven hetzelfde patroon):
+**€ per full night, boosting − rule of thumb** (capacity as estimated; the other capacities give the
+same pattern):
 
-| geboekt / capaciteit | verkoopkans | w = 1,5 | w = 2 | w = 3 | w = 4 |
+| booked / capacity | sale probability | w = 1.5 | w = 2 | w = 3 | w = 4 |
 |---|---|---|---|---|---|
-| 0,95 | 0,5 | −89 | −89 | −89 | −89 |
-| 0,95 | 0,8 | −141 | −141 | −141 | −141 |
-| 0,95 | 1,0 | −160 | −157 | −149 | −142 |
-| 1,00 | 0,5 | −81 | −79 | −75 | −71 |
-| 1,00 | 0,8 | −20 | +10 | +70 | +130 |
-| **1,00** | **1,0** | +86 | **+151** | +282 | +412 |
-| 1,03 | 0,5 | −8 | +13 | +53 | +94 |
-| 1,03 | 0,8 | +144 | +215 | +357 | +500 |
-| 1,03 | 1,0 | +406 | +551 | +842 | +1 132 |
+| 0.95 | 0.5 | −89 | −89 | −89 | −89 |
+| 0.95 | 0.8 | −141 | −141 | −141 | −141 |
+| 0.95 | 1.0 | −160 | −157 | −149 | −142 |
+| 1.00 | 0.5 | −81 | −79 | −75 | −71 |
+| 1.00 | 0.8 | −20 | +10 | +70 | +130 |
+| **1.00** | **1.0** | +86 | **+151** | +282 | +412 |
+| 1.03 | 0.5 | −8 | +13 | +53 | +94 |
+| 1.03 | 0.8 | +144 | +215 | +357 | +500 |
+| 1.03 | 1.0 | +406 | +551 | +842 | +1,132 |
 
 | | |
 |---|---|
-| Beslisregel, vooraf | boosting heet businessrobuust als het in minstens 90 % van de scenario's op de validatie minstens zoveel oplevert als de vuistregel |
-| Uitkomst | **niet businessrobuust**: boosting ≥ vuistregel in **49 %** van de scenario's (test: 51 %). Tegenover niet overboeken (k = 0): 93 % |
-| Waar boosting verliest | **als de nacht op het beslismoment niet vol is** (geboekt 95 %: in 0 van de 36 scenario's beter), en als maar de helft van de extra kamers verkocht wordt. Dan zijn er nog lege kamers: wie meer kamers adviseert (de vuistregel overschat het aantal annulaties), verkoopt meer zonder dat er iemand doorverwezen wordt. Het voorzichtigere advies van boosting laat daar geld liggen |
-| Waar boosting wint | als de nacht vol of overvol is (geboekt 100 %: 56 % van de scenario's, 103 %: 92 %), en des te meer naarmate een doorverwezen gast duurder is (w): daar breekt het overschatten van de vuistregel haar op |
-| Wat dat betekent | de waarde van het model zit in de **echt volgeboekte nachten**, precies de beslissing waar overboeken over gaat. Op een nacht met lege kamers is overboeken geen vraag. Voor de uitrol volgt daaruit een regel: het advies alleen gebruiken voor nachten die op het beslismoment volgeboekt zijn. Of dat zo is, zegt de dataset niet: daarvoor is de boekingsstand op T nodig (shadow mode, sectie 3) |
+| Decision rule, in advance | boosting is called robust for the business if it earns at least as much as the rule of thumb in at least 90 % of the scenarios on the validation |
+| Outcome | **not robust for the business**: boosting ≥ rule of thumb in **49 %** of the scenarios (test: 51 %). Compared with not overbooking (k = 0): 93 % |
+| Where boosting loses | **if the night is not full on the decision date** (booked 95 %: better in 0 of the 36 scenarios), and if only half of the extra rooms is sold. Then there are still empty rooms: whoever advises more rooms (the rule of thumb overestimates the number of cancellations) sells more without having to move anyone. The more careful advice of boosting leaves money on the table there |
+| Where boosting wins | if the night is full or more than full (booked 100 %: 56 % of the scenarios, 103 %: 92 %), and all the more as moving a guest costs more (w): there the rule of thumb pays for its overestimate |
+| What that means | the value of the model is in the **nights that are really fully booked**, exactly the decision that overbooking is about. On a night with empty rooms, overbooking is not a question. For the rollout that gives a rule: only use the advice for nights that are fully booked on the decision date. The dataset does not say whether they are: that takes the state of the bookings on T (shadow mode, section 3) |
 
-Bewijs: `results/audit/business_scenario.csv`, `business_scenario_summary.json`,
+Evidence: `results/audit/business_scenario.csv`, `business_scenario_summary.json`,
 `results/figures/business_scenario.png`.
 
-## 2. Netto waarde per maand (taak 4.2)
+## 2. Net value per month
 
 ```
-bruto per maand   = Δ € per volle nacht (boosting − vuistregel) × volle hotel-nachten per maand
-netto per maand   = bruto − infrastructuur − beheeruren × uurtarief
-terugverdientijd  = eenmalige ontwikkeluren × uurtarief / netto per maand
+gross per month   = Δ € per full night (boosting − rule of thumb) × full hotel nights per month
+net per month     = gross − infrastructure − maintenance hours × hourly rate
+payback time      = one-off development hours × hourly rate / net per month
 ```
 
-| | Pessimistisch | Basis | Optimistisch | Bron |
+| | Pessimistic | Base | Optimistic | Source |
 |---|---|---|---|---|
-| Δ € per volle nacht | −141 (p10 van de scenario's) | +158 (geboekt = cap., verkoopkans 1, w = 2) | +454 (p90) | **gemeten** op de validatie, scenario: aangenomen |
-| volle hotel-nachten per maand (beide hotels) | 21,5 | 21,5 | 21,5 | **gemeten**: bezetting in de training |
-| bruto per maand | −3 025 € | 3 403 € | 9 763 € | berekend |
-| infrastructuur per maand | 0,04 € | 0,04 € | 0,04 € | **gemeten** (`results/serving/costs.json`) |
-| beheer per maand | 16 u → 960 € | 8 u → 480 € | 4 u → 240 € | **aangenomen** (`configs/roi.yaml`, 60 €/u) |
-| **netto per maand** | **−3 985 €** | **2 923 €** | **9 523 €** | berekend |
-| eenmalig (120 u) | 7 200 € | 7 200 € | 7 200 € | **aangenomen** |
-| terugverdientijd | nooit | **2,5 maanden** | 0,8 maand | berekend |
+| Δ € per full night | −141 (p10 of the scenarios) | +158 (booked = cap., sale probability 1, w = 2) | +454 (p90) | **measured** on the validation, scenario: assumed |
+| full hotel nights per month (both hotels) | 21.5 | 21.5 | 21.5 | **measured**: occupancy in the training |
+| gross per month | −3,025 € | 3,403 € | 9,763 € | calculated |
+| infrastructure per month | 0.04 € | 0.04 € | 0.04 € | **measured** (`results/serving/costs.json`) |
+| maintenance per month | 16 h → 960 € | 8 h → 480 € | 4 h → 240 € | **assumed** (`configs/roi.yaml`, 60 €/h) |
+| **net per month** | **−3,985 €** | **2,923 €** | **9,523 €** | calculated |
+| one-off (120 h) | 7,200 € | 7,200 € | 7,200 € | **assumed** |
+| payback time | never | **2.5 months** | 0.8 months | calculated |
 
-De netto waarde hangt vooral af van één onbekende: hoe vol de nacht op het beslismoment echt is
-(`results/figures/roi_tornado.png`). De infrastructuur weegt nauwelijks door. **Dit is een
-raming onder scenario's, geen gemeten ROI.** Een ROI-claim in de README staat alleen met die
-aanduiding. Bewijs: `results/business/roi.csv`.
+The net value depends mostly on one unknown: how full the night really is on the decision date
+(`results/figures/roi_tornado.png`). The infrastructure hardly matters. **This is an estimate under
+scenarios, not a measured ROI.** The README only makes an ROI claim with that label. Evidence:
+`results/business/roi.csv`.
 
-## 3. Wat nodig is om de echte waarde te meten
+## 3. What it takes to measure the real value
 
-Zie [shadow_protocol.md](shadow_protocol.md): acht weken het advies naast de beslissing van de
-revenue manager, met de boekingsstand op het beslismoment en de tijd per beslissing. De keten
-daarvoor draait al: `python -m benchmarks.replay` stuurt elke nacht van de testperiode als echt
-verzoek naar de API (153 nachten, 0 fouten, p95 127 ms, `results/business/replay.csv`).
+See [shadow_protocol.md](shadow_protocol.md): eight weeks of advice next to the decision of the
+revenue manager, with the state of the bookings on the decision date and the time per decision. The
+chain for that already runs: `python -m benchmarks.replay` sends every night of the test period to the
+API as a real request (153 nights, 0 errors, p95 127 ms, `results/business/replay.csv`).
 
-## 4. Hangt de ML-metriek samen met de businessmetriek? (taak 4.4)
+## 4. Is the ML metric related to the business metric?
 
-Deel 1 nam aan: als de fout op het aantal annulaties per nacht daalt, stijgt de winst per nacht.
-Over alle 38 varianten uit de experimenten (modellen, featuresets, complexiteit, weging, de vier
-kwartalen van de rolling origin): **Spearman ρ = −0,72, p < 0,001**. Een lagere MAE gaat samen
-met meer euro's per volle nacht: de hypothese uit deel 1 is bevestigd. Tussen |bias| en het
-aandeel nachten met te veel kamers is er geen aantoonbaar verband (ρ = 0,21, p = 0,29, n = 29).
-Bewijs: `results/audit/metric_relation.csv`, `results/figures/mae_vs_euro.png`. Zie ook
+Part 1 assumed: if the error on the number of cancellations per night goes down, the profit per night
+goes up. Over all 38 variants from the experiments (models, feature sets, complexity, weighting, the
+four quarters of the rolling origin): **Spearman ρ = −0.72, p < 0.001**. A lower MAE goes together with
+more euros per full night: the hypothesis of part 1 is confirmed. Between |bias| and the share of
+nights with too many rooms there is no demonstrable relation (ρ = 0.21, p = 0.29, n = 29). Evidence:
+`results/audit/metric_relation.csv`, `results/figures/mae_vs_euro.png`. See also
 [metrics.md](metrics.md).

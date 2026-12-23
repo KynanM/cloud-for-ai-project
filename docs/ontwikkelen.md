@@ -1,31 +1,31 @@
-# Ontwikkelen: installeren, testen, trainen, het onderzoek opnieuw draaien
+# Development: install, test, train, repeat the research
 
-Voor wie aan de code werkt. Voorbeelden gebruiken `python`; neem de Python uit je venv.
+For people who work on the code. The examples use `python`; take the Python from your venv.
 
-## Installeren
+## Install
 
 ```bash
 python -m pip install --require-hashes -r requirements-dev.lock
 ```
 
-| Bestand | Wat | Wie gebruikt het |
+| File | What | Who uses it |
 |---|---|---|
-| `requirements.txt` | deel 2: trainen, evalueren, voorspellen en de tests van deel 2 (`-r requirements-api.txt` + Matplotlib, pytest) | de lector: `pip install -r requirements.txt` |
-| `requirements-api.txt` | de webservice: wat `src.serving.api` en `src.predict` nodig hebben, zonder Matplotlib | de bron van `requirements.lock` |
-| `requirements.lock` | `requirements-api.txt` met alle onrechtstreekse pakketten, versies en hashes | het image  |
-| `requirements-dev.txt` | `-r requirements.txt` + MLflow, httpx, ruff, pytest-cov, het notebook | ontwikkelen |
-| `requirements-dev.lock` | `requirements-dev.txt`, exact en met hashes | de CI, de README |
+| `requirements.txt` | part 2: train, evaluate, predict, and the tests of part 2 (`-r requirements-api.txt` + Matplotlib, pytest) | the lecturer: `pip install -r requirements.txt` |
+| `requirements-api.txt` | the web service: what `src.serving.api` and `src.predict` need, without Matplotlib | the source of `requirements.lock` |
+| `requirements.lock` | `requirements-api.txt` with all indirect packages, versions and hashes | the image |
+| `requirements-dev.txt` | `-r requirements.txt` + MLflow, httpx, ruff, pytest-cov, the notebook | development |
+| `requirements-dev.lock` | `requirements-dev.txt`, exact and with hashes | the CI, the README |
 
-Matplotlib staat niet in het image: met Matplotlib groeit het van 670 naar 794 MB, en de API
-tekent niets. Elke directe versie staat met `==` vast. Een pakket toevoegen: in het `.txt`-bestand,
-dan beide lockfiles opnieuw maken (dezelfde opdracht staat bovenaan elke lockfile):
+Matplotlib is not in the image: it would grow from 670 to 794 MB, and the API draws nothing. Every
+direct version is fixed with `==`. To add a package: put it in the `.txt` file, then make both lock
+files again (the same command is at the top of each lock file):
 
 ```bash
 uv pip compile requirements-api.txt --universal --python-version 3.13 --generate-hashes -o requirements.lock
 uv pip compile requirements-dev.txt --universal --python-version 3.13 --generate-hashes -o requirements-dev.lock
 ```
 
-## Stijl en tests
+## Style and tests
 
 ```bash
 python -m ruff check .
@@ -43,15 +43,15 @@ python -m src.train
 python -m pytest
 ```
 
-Train **vóór** de tests. Zonder model in `models/` slaan ruim 40 tests over (*skipped*): de API-, job-,
-foutgedrag- en enkele monitoringtests. Pytest meldt dat niet als fout, dus kijk naar de laatste
-regel: staat er `skipped`, dan heeft er iets niet gedraaid.
-`python -m pytest -rs` toont waarom.
+Train **before** the tests. Without a model in `models/`, more than 40 tests are *skipped*: those of
+the API, the job, the error behaviour and part of the monitoring. Pytest does not report that as an
+error, so look at the last line: if it says `skipped`, something did not run.
+`python -m pytest -rs` shows why.
 
-De marker `slow` (in `pytest.ini`) zet de tests apart die trainen, MLflow of de API gebruiken of
-de opdrachtregel starten. `python -m pytest -m "not slow"` draait de rest in ±10 s.
+The marker `slow` (in `pytest.ini`) sets apart the tests that train, use MLflow or the API, or start
+the command line. `python -m pytest -m "not slow"` runs the rest in about 10 s.
 
-`ruff format` controleert ook de codeblokken in Markdown.
+`ruff format` also checks the code blocks in Markdown.
 
 ### Coverage
 
@@ -59,111 +59,111 @@ de opdrachtregel starten. `python -m pytest -m "not slow"` draait de rest in ±1
 python -m pytest --cov=src --cov=benchmarks
 ```
 
-Gemeten op 23-11-2026 (291 tests, na `python -m src.train`), als aandeel van de regels:
+Measured on 23 November 2026 (291 tests, after `python -m src.train`), as a share of the lines:
 
-| Deel | Coverage |
+| Part | Coverage |
 |---|---|
-| kern (`src/*.py`) | 68 % |
+| core (`src/*.py`) | 68 % |
 | `src/serving/` | 71 % |
 | `src/research/` | 20 % |
 | `benchmarks/` | 13 % |
-| alles samen | 40 % |
+| everything together | 40 % |
 
-De kern zonder de tekenfuncties en `src.evaluate` ligt hoger: `nights.py`, `gates.py`,
-`scope.py` en `release.py` staan op 100 %, `train.py` op 92 %. Het onderzoek en de benchmarks
-zijn opdrachten die `results/` opnieuw maken; die worden niet door tests gedraaid, wel door
-de bewijstests nagelezen (`tests/test_evidence_register.py`).
+The core without the drawing functions and `src.evaluate` is higher: `nights.py`, `gates.py`,
+`scope.py` and `release.py` are at 100 %, `train.py` at 92 %. The research and the benchmarks are
+commands that make `results/` again; tests do not run them, but the evidence tests do check their
+results (`tests/test_evidence_register.py`).
 
-## Trainen en van model wisselen
+## Train and switch model
 
-`python -m src.train` traint wat in `configs/default.yaml` staat, en schrijft het alleen weg als
-het door de poorten komt ([model.md](model.md#de-poorten-vóór-het-wegschrijven)). Van model
-wisselen is één sleutel:
+`python -m src.train` trains what is in `configs/default.yaml`, and only saves it if it passes the
+gates ([model.md](model.md#the-gates-before-saving)). Switching model is one key:
 
 ```yaml
 model:
   kind: boosting       # rule_of_thumb | logreg | boosting
 features:
-  use_country: false  # true: het land als PRT tegenover de rest
+  use_country: false  # true: the country as PRT against the rest
 ```
 
-`kind: rule_of_thumb` komt nooit door de poorten: ze kan zichzelf niet verslaan.
-`--without-gates` schrijft toch weg en markeert het model als niet publiceerbaar; alleen voor
-benchmarks.
+`kind: rule_of_thumb` never passes the gates: it cannot beat itself. `--without-gates` saves anyway
+and marks the model as not publishable; only for benchmarks.
 
-## Het onderzoek opnieuw draaien
+## Repeat the research
 
-> Deze opdrachten zijn **niet nodig om één advies te krijgen**. Ze voeren het onderzoek opnieuw
-> uit en **overschrijven bestanden onder `results/`**, die gecommit zijn en door de bewijstests
-> gelezen worden. Bekijk na het draaien `git diff results/`.
+> These commands are **not needed to get one advice**. They repeat the research and **overwrite files
+> under `results/`**, which are committed and read by the evidence tests. Look at `git diff results/`
+> after running them.
 
-| Opdracht | Wat | Schrijft |
+| Command | What | Writes |
 |---|---|---|
-| `python -m src.evaluate` | alle modellen per hotel-nacht, validatie en test | `results/evaluation.csv`, `groups.csv`, `profit_curve.*`, `calibration.png` |
-| `python -m src.research.audit` | filterwaterval, besliscontract A tegenover B, dekking | `results/audit/` |
-| `python -m src.research.experiments` | het bewijs achter elke keuze | `results/audit/` |
-| `python -m src.research.robustness` | risico per hotel en maand, bootstrap, rolling origin, complexiteit | `results/audit/`, `results/figures/` |
-| `python -m src.research.business` | businessscenario's, ROI, MAE tegenover euro's | `results/audit/`, `results/figures/` |
-| `python -m src.serving.figures` | de figuren van de softwaremetriek en de deployment | `results/figures/` |
-| `python -m benchmarks.workloads` | de vaste werklasten voor de benchmarks | `benchmarks/workloads/*.csv` (niet gecommit) en `results/software/workloads.json` |
-| `python -m benchmarks.bench` | de softwaremetriek | `results/software/` |
-| `python -m benchmarks.software_experiments e1` (of `e9`, `mode`, `artifact`, `models`) | software-experimenten met vooraf vastgelegde beslisregel | `results/software/` |
-| `python -m benchmarks.replay` | elke nacht van de testperiode via de API | `results/business/replay.csv` |
+| `python -m src.evaluate` | all models per hotel night, validation and test | `results/evaluation.csv`, `groups.csv`, `profit_curve.*`, `calibration.png` |
+| `python -m src.research.audit` | filter waterfall, decision contract A against B, coverage | `results/audit/` |
+| `python -m src.research.experiments` | the evidence behind every choice | `results/audit/` |
+| `python -m src.research.robustness` | risk per hotel and month, bootstrap, rolling origin, complexity | `results/audit/`, `results/figures/` |
+| `python -m src.research.business` | business scenarios, ROI, MAE against euros | `results/audit/`, `results/figures/` |
+| `python -m src.serving.figures` | the figures of the software metric and the deployment | `results/figures/` |
+| `python -m benchmarks.workloads` | the fixed workloads for the benchmarks | `benchmarks/workloads/*.csv` (not committed) and `results/software/workloads.json` |
+| `python -m benchmarks.bench` | the software metric | `results/software/` |
+| `python -m benchmarks.software_experiments e1` (or `e9`, `mode`, `artifact`, `models`) | software experiments with a decision rule fixed in advance | `results/software/` |
+| `python -m benchmarks.replay` | every night of the test period through the API | `results/business/replay.csv` |
 
-Elk experiment heeft een hypothese en een beslisregel in `configs/experiments/<name>.yaml`,
-vastgelegd vóór het draaien.
+Every experiment has a hypothesis and a decision rule in `configs/experiments/<name>.yaml`, fixed
+before running.
 
-**Andere machine, andere decimalen.** Op Linux verschilt logreg op de vierde decimaal van de
-gecommitte cijfers (gemaakt op Windows). Op twee decimalen, zoals in de tekst, is er geen
-verschil. Commit zulke ruis niet.
+**Another machine, other decimals.** On Linux, logreg differs in the fourth decimal from the
+committed figures (made on Windows). At two decimals, as in the text, there is no difference. Do not
+commit such noise.
 
-## Hoe de cijfers in de tekst gecontroleerd worden
+## How the figures in the text are checked
 
-`tests/test_evidence_register.py` controleert dat de documenten de resultaten niet tegenspreken:
+`tests/test_evidence_register.py` checks that the documents do not contradict the results:
 
-- **de volledige vergelijking** (elke MAE, euro en AUC) moet staan in `docs/model.md`,
-  `rapport/rapport.md` en `docs/justification.md`;
-- **geankerde cijfers** (`docs/evidence_semantic.csv`): het getal moet direct achter de opgegeven
-  woorden staan. Zo valt ook een verwisseling van City en Resort op. De README-cijfers worden zo
-  gecontroleerd;
-- **het register** (`docs/evidence_register.csv`): elk cijfer met zijn bronbestand.
+- **the full comparison** (every MAE, euro and AUC) must be in `docs/model.md`, `rapport/rapport.md`
+  and `docs/justification.md`;
+- **anchored figures** (`docs/evidence_semantic.csv`): the number must come directly after the given
+  words. That also catches a mix-up of City and Resort. The figures in the README are checked this
+  way;
+- **the register** (`docs/evidence_register.csv`): every figure with its source file.
 
-Faalt die test na een nieuwe meting, dan klopt de tekst niet meer met `results/`. Pas de tekst
-aan, niet de test. Schrijf je een zin met een geankerd cijfer om, pas dan ook het anker aan.
+English documents write a decimal point, the Dutch ones a decimal comma; the test knows which is
+which.
+
+If that test fails after a new measurement, the text no longer matches `results/`. Change the text,
+not the test. If you rewrite a sentence with an anchored figure, change the anchor too.
 
 ## Logging
 
-`src.train`, `src.predict`, `src.evaluate`, `src.research.audit` en `src.research.experiments` schrijven
-logregels (tijd, niveau, module, boodschap) naar het scherm én naar `logs/<command>.log`. Dat
-bestand groeit aan, zodat je achteraf terugvindt welk model met welke cijfers weggeschreven werd.
-De map staat in `configs/default.yaml` (`logs`), het opzetten in `src/logbook.py`. `logs/` wordt
-niet gecommit.
+`src.train`, `src.predict`, `src.evaluate`, `src.research.audit` and `src.research.experiments` write
+log lines (time, level, module, message) to the screen and to `logs/<command>.log`. That file keeps
+growing, so you can look up later which model was saved with which figures. The folder is set in
+`configs/default.yaml` (`logs`), the setup is in `src/logbook.py`. `logs/` is not committed.
 
-| Niveau | Wanneer |
+| Level | When |
 |---|---|
-| INFO | de normale loop: aantallen, scores, wat weggeschreven werd, het advies |
-| WARNING | een categorie die het model nooit zag; boekingen buiten scope |
-| ERROR | net vóór elke stop: een poort niet gehaald, of invoer die niet aan het schema voldoet |
+| INFO | the normal run: counts, scores, what was saved, the advice |
+| WARNING | a category the model never saw; bookings out of scope |
+| ERROR | just before every stop: a gate that failed, or input that does not match the schema |
 
-## Het notebook
+## The notebook
 
-`notebooks/01_exploratie.ipynb` staat er met de uitvoer in: lezen kan zonder te draaien. Opnieuw
-draaien:
+`notebooks/01_exploratie.ipynb` is saved with its output, so you can read it without running it. To
+run it again:
 
 ```bash
 jupyter nbconvert --to notebook --execute --inplace notebooks/01_exploratie.ipynb
 ```
 
-## Wat de CI doet
+## What the CI does
 
-Bij elke push (`.github/workflows/ci.yml`):
+On every push (`.github/workflows/ci.yml`):
 
-1. installeren uit `requirements-dev.lock`;
-2. `ruff check` en `ruff format --check`;
-3. `python -m src.train`, met de poorten;
+1. install from `requirements-dev.lock`;
+2. `ruff check` and `ruff format --check`;
+3. `python -m src.train`, with the gates;
 4. `pytest`;
-5. de werklasten `smoke` en `normal`, en de performancegate (`benchmarks.gate`).
+5. the workloads `smoke` and `normal`, and the performance gate (`benchmarks.gate`).
 
-De tweede job, `image`, bouwt het Docker-image (kleiner dan 1 GB), start het, en controleert
-`/health` en een 422 op een leeg verzoek. Zijn beide jobs groen op `main`, dan deployt Render
-(zie [deployment.md](deployment.md)).
+The second job, `image`, builds the Docker image (smaller than 1 GB), starts it, and checks `/health`
+and a 422 on an empty request. If both jobs are green on `main`, Render deploys (see
+[deployment.md](deployment.md)).

@@ -19,10 +19,19 @@ DOCUMENTEN = ["docs/model.md", "rapport/rapport.md", "docs/justification.md"]
 REGISTER = PROJECT / "docs" / "evidence_register.csv"
 # Wat een script maakt maar niet gecommit wordt (logs/, models/), of geen bestand is.
 NOT_COMMITTED = ("logs/", "models/", "notebook", "configs/default.yaml")
+# These documents are in Dutch and write a decimal comma. The others are in English.
+DUTCH = ("rapport/rapport.md", "docs/justification.md")
 
 
-def komma(x: float, decimals: int) -> str:
-    return f"{x:.{decimals}f}".replace(".", ",")
+def to_text(value: float, decimals: int, document: str) -> str:
+    """The number as the document writes it, with − (U+2212) as the minus sign.
+
+    English: 1,234.5. Dutch: 1 234,5.
+    """
+    text = f"{abs(value):,.{decimals}f}"
+    if document in DUTCH:
+        text = text.replace(",", " ").replace(".", ",")
+    return ("−" if round(value, decimals) < 0 else "") + text
 
 
 @pytest.fixture(scope="module")
@@ -74,10 +83,11 @@ def test_register_bevat_alleen_herleidbare_cijfers():
 )
 def test_mae_in_de_tekst_is_die_uit_evaluatie(evaluation, texts, period, model):
     # Arrange
-    mae = komma(evaluation.loc[(period, model), "mae"], 2)
+    value = evaluation.loc[(period, model), "mae"]
 
     # Act en Assert: het cijfer staat in elk document dat de modellen vergelijkt
     for document, text in texts.items():
+        mae = to_text(value, 2, document)
         assert mae in text, f"{document} noemt de MAE {mae} van {model} ({period}) niet"
 
 
@@ -93,7 +103,8 @@ def test_auc_van_de_split_in_de_tekst(texts):
     logreg = split[split["model"] == "logreg"].set_index("split")["auc"]
     for value in (logreg["random"], logreg["in de tijd"]):
         for document, text in texts.items():
-            assert komma(value, 3) in text, f"{document} noemt AUC {komma(value, 3)} niet"
+            auc = to_text(value, 3, document)
+            assert auc in text, f"{document} noemt AUC {auc} niet"
 
 
 def test_register_heeft_de_mae_uit_evaluatie(evaluation):
@@ -153,17 +164,6 @@ def value_out_source(row: dict) -> float:
         "share_ge_0": lambda r: (r >= 0).mean(),
     }[row["operation"]]
     return float(operation(series_)) * float(row["scale"])
-
-
-def to_text(value: float, decimals: int, document: str) -> str:
-    """Zoals in de documentatie: komma, duizendtallen met een spatie, min als − (U+2212).
-
-    De README is Engels en schrijft een decimale punt.
-    """
-    text = f"{abs(value):,.{decimals}f}"
-    if document != "README.md":
-        text = text.replace(",", " ").replace(".", ",")
-    return ("−" if round(value, decimals) < 0 else "") + text
 
 
 def stands_behind_the_anchor(row: dict, text: str) -> bool:
