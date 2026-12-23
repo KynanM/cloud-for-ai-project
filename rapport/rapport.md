@@ -94,8 +94,7 @@ risicogrens; boosting op 16 %.
 ## Bijlage: gebruik van AI
 
 **Wat.** Claude van Anthropic (model Claude Opus 5.5): Claude Code op de repo voor code, tests en
-analyses; de Claude-app, met toegang tot mijn cursusmap, voor tekst en nalezen. Perplexity voor
-het onderzoeksplan van de audit.
+analyses; de Claude-app, met toegang tot mijn cursusmap, voor tekst en nalezen.
 
 **Waarvoor.** Code (refactor naar het pakket, tests, evaluatie per hotel-nacht), analyses
 (exploratienotebook, audit), tekst (README, `docs/`, dit rapport) en nalezen tegen de opdracht en
