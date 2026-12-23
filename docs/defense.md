@@ -211,23 +211,28 @@ On this night 24 of those bookings really cancelled, so k = 26 was two rooms too
 
 ## Choices about the live service
 
-### Online, one request per night
+### Batch: one night at a time
 
-- **What:** the service computes when the revenue manager asks, and they wait for the answer. One
-  request holds all bookings of one night, for both hotels.
-- **Why the whole night at once:** k depends on all bookings together. It is also much faster:
-  187 ms for 358 bookings in one call, against 31.6 s with one call per booking (measured locally,
-  `results/software/mode.csv`). Every call has a fixed cost.
-- **Alternative:** a batch job every night. Lesson 6 asks whether the input exists beforehand. It
-  does, so batch fits too, and the same code can run that way (3.9 s per advice with a fresh
-  container, `results/serving/comparison.csv`). I chose online because the assignment asks for an
-  endpoint, the manager can ask again when bookings change, and it needs no schedule or storage.
-- **Price:** somebody waits, so latency counts. In the triangle of lesson 6 I choose latency and
-  cost, and give up throughput: about one advice per second.
-- **Changed since part 1:** there the advice was computed once a day and nobody waited for it.
-- **What I would do differently now:** for a real hotel I would run the batch job every morning and
-  keep the endpoint for a second question during the day.
-- **Where:** `advice()` in `src/serving/api.py`, the job `advice-job` in `compose.yaml`
+- **What:** the inference mode is batch. Every night one calculation, for the night 30 days later,
+  with all bookings of both hotels at once. The revenue manager reads the advice in the morning.
+- **Why:** lesson 6 asks whether the input exists beforehand. It does: the bookings of that night are
+  in the system on the decision date, and one new night is due per day. k also depends on all
+  bookings together. The lecturer asked the same after part 1: why not at night?
+- **Why is there an endpoint then?** The assignment asks for a public URL. It runs the same
+  calculation on request: `run_job()`, a whole night per request. How you call the model and when
+  you calculate are two separate choices.
+- **Does it run at night now?** No. No schedule is set up, and the live service only calculates when
+  somebody calls it. The job itself exists and was measured: 3.9 s per advice with a fresh container
+  (`results/serving/comparison.csv`).
+- **Alternative:** online, one call per booking. For 358 bookings that took 31.6 s, against 187 ms in
+  one call (measured locally, `results/software/mode.csv`), because every call has a fixed cost.
+- **Price:** the advice does not know what happened after the calculation. In the triangle of lesson 6
+  I choose throughput and cost, and give up latency. Whoever uses the endpoint does wait, so I still
+  measure the latency there.
+- **What I would do differently now:** set up the nightly schedule and store every advice in a
+  database, so that it is ready in the morning.
+- **Where:** `run_job()` in `src/predict.py`, the job `advice-job` in `compose.yaml`, `advice()` in
+  `src/serving/api.py`
 
 ### Render, built from GitHub
 
@@ -395,6 +400,7 @@ I know these points and did not hide them. Each one is explained in the block ab
 | City Hotel gets too many rooms in summer | 22% of the test nights, limit 20%; 45% in July 2017 | more years of data. A certainty per hotel (0.85 and 0.875) halved the risk on the validation for 2% fewer euros (`results/audit/confidence_per_hotel.csv`) |
 | the euros are a proxy | cost figures are assumptions | real figures from a hotel, and first running next to the manager without using the advice |
 | the whole path is slower than the limit | p95 1,282 ms, limit 1,000 ms | a faster instance |
+| the nightly batch is not scheduled | the live service calculates on request | a scheduled job and a place to store the advice |
 | the log does not last | 7 days on Render, outcome after 30 | a database outside the service |
 | the service once did not wake up | 23 December 2026, cause unknown | an instance that does not sleep |
 | there is no login | anyone with the URL can ask | an API key, before real bookings are sent |

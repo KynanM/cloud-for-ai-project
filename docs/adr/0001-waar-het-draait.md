@@ -28,7 +28,7 @@ a batch job, or a service that is always available?
    GitHub, and only after a green CI. The model is trained during that build. A process on my
    desktop cannot meet the requirement of a public URL that works until after the oral exam. Why
    Render and not another platform: [defense.md](../defense.md#render-built-from-github).
-3. **Form:** an API that keeps the model loaded (`POST /advice`, one night per request). The same code
+3. **Form:** an API that keeps the model loaded (`POST /advice`, one batch per night). The same code
    also runs as a daily batch job (`docker compose --profile job run --rm advice-job ...`), for a
    hotel that wants the advice every morning without a running service. Both were measured:
    `results/serving/comparison.csv`.
