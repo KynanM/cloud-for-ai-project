@@ -213,22 +213,23 @@ On this night 24 of those bookings really cancelled, so k = 26 was two rooms too
 
 ### Batch: one night at a time
 
-- **What:** the inference mode is batch. Every night one calculation, for the night 30 days later,
-  with all bookings of both hotels at once. The revenue manager reads the advice in the morning.
+- **What:** the inference mode is batch. The design is one calculation per night, for the night 30
+  days later, with all bookings of both hotels at once. The advice is ready in the morning, so
+  nobody has to wait for it.
 - **Why:** lesson 6 asks whether the input exists beforehand. It does: the bookings of that night are
   in the system on the decision date, and one new night is due per day. k also depends on all
   bookings together. The lecturer asked the same after part 1: why not at night?
 - **Why is there an endpoint then?** The assignment asks for a public URL. It runs the same
-  calculation on request: `run_job()`, a whole night per request. How you call the model and when
-  you calculate are two separate choices.
+  calculation on request: `run_job()`, a whole night per request. Calculating again only makes sense
+  on the decision day itself, because `src/scope.py` accepts no other decision date. The limit of
+  1,000 ms is for this case only, where somebody does wait.
 - **Does it run at night now?** No. No schedule is set up, and the live service only calculates when
   somebody calls it. The job itself exists and was measured: 3.9 s per advice with a fresh container
   (`results/serving/comparison.csv`).
 - **Alternative:** online, one call per booking. For 358 bookings that took 31.6 s, against 187 ms in
   one call (measured locally, `results/software/mode.csv`), because every call has a fixed cost.
 - **Price:** the advice does not know what happened after the calculation. In the triangle of lesson 6
-  I choose throughput and cost, and give up latency. Whoever uses the endpoint does wait, so I still
-  measure the latency there.
+  I choose throughput and cost, and give up latency.
 - **What I would do differently now:** set up the nightly schedule and store every advice in a
   database, so that it is ready in the morning.
 - **Where:** `run_job()` in `src/predict.py`, the job `advice-job` in `compose.yaml`, `advice()` in
