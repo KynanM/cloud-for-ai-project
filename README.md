@@ -206,7 +206,7 @@ Setup and rollback: [docs/deployment.md](docs/deployment.md). Why Render:
 | see every choice with its options and figures | [docs/justification.md](docs/justification.md) |
 | test, train or repeat the research | [docs/ontwikkelen.md](docs/ontwikkelen.md) |
 
-The research documents in `docs/`, such as `justification.md`, are still in Dutch.
+`docs/justification.md` and the text in the notebook are still in Dutch.
 
 ### Reading the report of part 2?
 

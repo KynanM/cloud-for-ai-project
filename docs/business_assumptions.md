@@ -17,7 +17,7 @@ euro = adr × ( r × min(k, C)  −  w × max(k − C, 0) )
 |---|---|---|---|
 | r | 0.5 | margin on an extra room sold, as a share of adr | assumption from part 1, no hotel data |
 | w | 2.0 | cost of a guest who has to move to another hotel: that hotel, transport, compensation, reputation | assumption from part 1, no hotel data |
-| threshold | w / (r + w) = 0.80 | the k-th room pays off as long as P(at least k cancellations) ≥ 0.80 | follows from r and w (`test_drempel_volgt_uit_r_en_w`) |
+| threshold | w / (r + w) = 0.80 | the k-th room pays off as long as P(at least k cancellations) ≥ 0.80 | follows from r and w (`test_threshold_follows_from_r_and_w`) |
 
 ## When the formula is right
 
@@ -30,13 +30,13 @@ exactly right if two things are true:
 
 `profit_physical()` in `src/nights.py` calculates with the rooms themselves (booked, capacity, C, k).
 With booked = capacity it gives exactly the same as `profit()`
-(`test_proxy_is_exact_als_de_nacht_precies_vol_is`). In other cases the proxy is off:
+(`test_proxy_is_exact_if_the_night_is_exactly_full`). In other cases the proxy is off:
 
 | Situation | Example | `profit()` | `profit_physical()` | Test |
 |---|---|---|---|---|
 | exactly full | 100 booked, 100 rooms, C = 10, k = 5 | +250 € | +250 € | `test_proxy_is_exact_…` |
-| already overbooked | 110 booked, 100 rooms, C = 10, k = 5 | +250 € | −1,000 € | `test_proxy_mist_een_overboeking_die_er_al_was` |
-| rooms free | 90 booked, 100 rooms, C = 10, k = 15 | −500 € | +750 € | `test_proxy_onderschat_bij_lege_kamers` |
+| already overbooked | 110 booked, 100 rooms, C = 10, k = 5 | +250 € | −1,000 € | `test_proxy_misses_an_overbooking_that_was_already_there` |
+| rooms free | 90 booked, 100 rooms, C = 10, k = 15 | −500 € | +750 € | `test_proxy_underestimates_with_empty_rooms` |
 
 (adr = 100 €, r = 0.5, w = 2.) The export does not say how many rooms were sold on the decision date.
 That is why the evaluation stays with the proxy, and calls it that.

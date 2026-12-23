@@ -1,8 +1,8 @@
-"""Spreken de documenten de resultaten niet tegen?
+"""Do the documents contradict the results?
 
-Geen test op een voorspelling, wel op een invariant: elk kerncijfer dat in de tekst staat, is het
-cijfer dat de scripts in `results/` geschreven hebben. Wie de code verandert en
-`python -m src.evaluate` opnieuw draait, ziet hier welke tekst niet meer klopt.
+Not a test of a prediction, but of an invariant: every key figure in the text is the figure that the
+scripts wrote to `results/`. If you change the code and run `python -m src.evaluate` again, you see
+here which text is no longer right.
 """
 
 import csv
@@ -12,12 +12,12 @@ import pytest
 
 from src.config import PROJECT
 
-# De documenten met de volledige modelvergelijking: elke MAE, elke euro en de AUC van de split
-# moeten erin staan. De README is een korte voordeur en hoeft dat niet; wat ze wel noemt, wordt
-# met een anker gecontroleerd (docs/evidence_semantic.csv) en door test_te_veel_per_hotel.
-DOCUMENTEN = ["docs/model.md", "rapport/rapport.md", "docs/justification.md"]
+# The documents with the full model comparison: every MAE, every euro and the AUC of the split must
+# be in them. The README is a short front door and does not need that; the figures it does name are
+# checked with an anchor (docs/evidence_semantic.csv) and by test_too_many_per_hotel_in_the_text.
+DOCUMENTS = ["docs/model.md", "rapport/rapport.md", "docs/justification.md"]
 REGISTER = PROJECT / "docs" / "evidence_register.csv"
-# Wat een script maakt maar niet gecommit wordt (logs/, models/), of geen bestand is.
+# What a script makes but is not committed (logs/, models/), or is not a file.
 NOT_COMMITTED = ("logs/", "models/", "notebook", "configs/default.yaml")
 # These documents are in Dutch and write a decimal comma. The others are in English.
 DUTCH = ("rapport/rapport.md", "docs/justification.md")
@@ -42,15 +42,15 @@ def evaluation() -> pd.DataFrame:
 
 @pytest.fixture(scope="module")
 def texts() -> dict[str, str]:
-    return {d: (PROJECT / d).read_text(encoding="utf-8") for d in DOCUMENTEN}
+    return {d: (PROJECT / d).read_text(encoding="utf-8") for d in DOCUMENTS}
 
 
-def test_elke_bron_in_het_register_bestaat():
+def test_every_source_in_the_register_exists():
     # Arrange
     with REGISTER.open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
 
-    # Act: elk bestand dat het register als bron noemt
+    # Act: every file that the register names as a source
     missing = []
     for row in rows:
         for source in row["source"].split(";"):
@@ -64,10 +64,10 @@ def test_elke_bron_in_het_register_bestaat():
     assert not missing
 
 
-def test_register_bevat_alleen_herleidbare_cijfers():
+def test_register_contains_only_traceable_figures():
     with REGISTER.open(encoding="utf-8") as f:
         statuses = {row["status"] for row in csv.DictReader(f)}
-    assert statuses <= {"uitgevoerd en reproduceerbaar", "niet uitgevoerd (afgewezen op theorie)"}
+    assert statuses <= {"run and reproducible", "not run (rejected on theory)"}
 
 
 @pytest.mark.parametrize(
@@ -81,33 +81,33 @@ def test_register_bevat_alleen_herleidbare_cijfers():
         ("test", "boosting without country"),
     ],
 )
-def test_mae_in_de_tekst_is_die_uit_evaluatie(evaluation, texts, period, model):
+def test_mae_in_the_text_is_that_of_the_evaluation(evaluation, texts, period, model):
     # Arrange
     value = evaluation.loc[(period, model), "mae"]
 
-    # Act en Assert: het cijfer staat in elk document dat de modellen vergelijkt
+    # Act and Assert: the figure is in every document that compares the models
     for document, text in texts.items():
         mae = to_text(value, 2, document)
-        assert mae in text, f"{document} noemt de MAE {mae} van {model} ({period}) niet"
+        assert mae in text, f"{document} does not give the MAE {mae} of {model} ({period})"
 
 
 @pytest.mark.parametrize("model", ["rule_of_thumb", "boosting without country"])
-def test_euro_op_de_test_in_de_tekst(evaluation, texts, model):
+def test_euros_on_the_test_in_the_text(evaluation, texts, model):
     euro = f"{evaluation.loc[('test', model), 'euro_per_full_night']:.0f}"
     for document, text in texts.items():
-        assert euro in text, f"{document} noemt {euro} € voor {model} niet"
+        assert euro in text, f"{document} does not give {euro} € for {model}"
 
 
-def test_auc_van_de_split_in_de_tekst(texts):
+def test_auc_of_the_split_in_the_text(texts):
     split = pd.read_csv(PROJECT / "results" / "audit" / "split.csv")
     logreg = split[split["model"] == "logreg"].set_index("split")["auc"]
     for value in (logreg["random"], logreg["in de tijd"]):
         for document, text in texts.items():
             auc = to_text(value, 3, document)
-            assert auc in text, f"{document} noemt AUC {auc} niet"
+            assert auc in text, f"{document} does not give AUC {auc}"
 
 
-def test_register_heeft_de_mae_uit_evaluatie(evaluation):
+def test_register_has_the_mae_of_the_evaluation(evaluation):
     with REGISTER.open(encoding="utf-8") as f:
         rows = {row["claim"]: row["value"] for row in csv.DictReader(f)}
     for period in ("validation", "test"):
@@ -119,8 +119,8 @@ def test_register_heeft_de_mae_uit_evaluatie(evaluation):
 
 
 @pytest.mark.parametrize("period", ["validation", "test"])
-def test_te_veel_per_hotel_in_de_tekst(period):
-    """Een gepoold gemiddelde mag de overschrijding in één hotel niet verbergen."""
+def test_too_many_per_hotel_in_the_text(period):
+    """An average over both hotels may not hide that one hotel is over the limit."""
     table = pd.read_csv(PROJECT / "results" / "evaluation.csv")
     rows = table[(table["period"] == period) & (table["model"] == "boosting without country")]
     per_hotel = rows.set_index("hotel")["too_many"]
@@ -128,26 +128,26 @@ def test_te_veel_per_hotel_in_de_tekst(period):
         text = (PROJECT / document).read_text(encoding="utf-8")
         for hotel in ("City Hotel", "Resort Hotel"):
             percent = f"{100 * per_hotel[hotel]:.0f} %"
-            assert percent in text, f"{document} noemt te veel {percent} ({hotel}, {period}) niet"
+            assert percent in text, f"{document} does not give {percent} ({hotel}, {period})"
 
 
-def test_softwaretijden_in_de_verantwoording():
-    """De tijden in verantwoording §8 zijn de herhaalde metingen uit software_models.csv.
+def test_software_times_in_the_justification():
+    """The times in section 8 of the justification are the repeated ones in software_models.csv.
 
-    Niet de microbenchmark uit model_comparison.csv: één getimede aanroep verschilt van run tot
-    run, zodat elke reproductie de tekst zou tegenspreken (gezien na een verse clone).
+    Not the micro-benchmark in model_comparison.csv: one timed call differs from run to run, so
+    every reproduction would contradict the text (seen after a fresh clone).
     """
     table = pd.read_csv(PROJECT / "results" / "software" / "software_models.csv")
     text = (PROJECT / "docs" / "justification.md").read_text(encoding="utf-8")
     for _, row in table.iterrows():
         ms = f"{row['core_p95_ms']:.0f} ms |"
-        assert ms in text, f"verantwoording noemt {ms} voor {row['model']} niet"
+        assert ms in text, f"the justification does not give {ms} for {row['model']}"
 
 
-# ------------------------------------------------------------------ semantische controle (taak 6.1)
+# ------------------------------------------------------------------ semantic check
 
-SEMANTISCH = PROJECT / "docs" / "evidence_semantic.csv"
-WINDOW = 12  # tekens na het anker waarin het getal moet staan
+SEMANTIC = PROJECT / "docs" / "evidence_semantic.csv"
+WINDOW = 12  # characters after the anchor in which the number has to be
 
 
 def value_out_source(row: dict) -> float:
@@ -156,7 +156,7 @@ def value_out_source(row: dict) -> float:
         column, value = condition.split("=", 1)
         table = table[table[column].astype(str) == value]
     series_ = table[row["column"]].astype(float)
-    assert len(series_), f"{row['id']}: geen rij in {row['file']} voor {row['filter']}"
+    assert len(series_), f"{row['id']}: no row in {row['file']} for {row['filter']}"
     operation = {
         "first": lambda r: r.iloc[0],
         "mean": lambda r: r.mean(),
@@ -168,7 +168,7 @@ def value_out_source(row: dict) -> float:
 
 def stands_behind_the_anchor(row: dict, text: str) -> bool:
     spot = text.find(row["anchor"])
-    assert spot >= 0, f"{row['id']}: anker niet gevonden in {row['document']}"
+    assert spot >= 0, f"{row['id']}: anchor not found in {row['document']}"
     after = text[spot + len(row["anchor"]) : spot + len(row["anchor"]) + WINDOW]
     number = to_text(value_out_source(row), int(row["decimals"]), row["document"])
     expected = number + (row["behind"] or "")
@@ -176,21 +176,21 @@ def stands_behind_the_anchor(row: dict, text: str) -> bool:
 
 
 def semantic_rows() -> list[dict]:
-    with SEMANTISCH.open(encoding="utf-8") as f:
+    with SEMANTIC.open(encoding="utf-8") as f:
         return [{k: (v or "") for k, v in r.items()} for r in csv.DictReader(f)]
 
 
 @pytest.mark.parametrize("row", semantic_rows(), ids=lambda r: r["id"])
-def test_het_juiste_getal_op_de_juiste_plek(row):
+def test_the_right_number_in_the_right_place(row):
     text = (PROJECT / row["document"]).read_text(encoding="utf-8")
     expected = to_text(value_out_source(row), int(row["decimals"]), row["document"])
     assert stands_behind_the_anchor(row, text), (
-        f"{row['document']}: na '{row['anchor']}' hoort {expected} te staan ({row['file']})"
+        f"{row['document']}: {expected} should come after '{row['anchor']}' ({row['file']})"
     )
 
 
-def test_een_verwisseling_van_city_en_resort_valt_op():
-    # Zelfde getallen, verkeerde hotels: een gewone zoektocht naar "22 %" ziet dat niet
+def test_a_mix_up_of_city_and_resort_is_noticed():
+    # The same numbers, the wrong hotels: an ordinary search for "22 %" does not see that
     row = next(r for r in semantic_rows() if r["id"] == "risk-city-test-readme")
     text = (PROJECT / row["document"]).read_text(encoding="utf-8")
     swapped = text.replace(row["anchor"] + "22 %", row["anchor"] + "10 %")

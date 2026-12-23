@@ -1,33 +1,33 @@
-"""Het bewijs achter elke keuze: vergelijkingen, foutenanalyse en gevoeligheid.
+"""The evidence behind every choice: comparisons, error analysis and sensitivity.
 
 python -m src.research.experiments
 
-Alles gebruikt dezelfde split, dezelfde nachten (zie `evaluation.min_coverage`), dezelfde
-capaciteit en dezelfde beslisregel als src.evaluate. Keuzes vallen op de validatie. De test
-komt alleen voor in de modelvergelijking en de tabellen die als "alleen rapporteren" gemerkt
-zijn, met wat al vastlag.
+Everything uses the same split, the same nights (see `evaluation.min_coverage`), the same capacity
+and the same decision rule as src.evaluate. Choices are made on the validation. The test only
+appears in the model comparison and in the tables marked as "only report", with what was already
+fixed.
 
-Schrijft naar `<results>/audit/`:
+Writes to `<results>/audit/`:
 
-model_comparison.csv  alle modellen, per boeking en per hotel-nacht, met reken- en
-                       voorspeltijd (R7)
-night_diagnosis.csv      per hotel-nacht van het gekozen model: verwacht, echt, k, euro (R8)
-loss.csv            waar de euro's blijven liggen: het maximum, voorzichtigheid of
-                       doorverwijzen, per model en hotel (R8)
-segment_night.csv      fout en verlies per hotel en maand (R8)
-segment_booking.csv    voorspeld tegenover echt per segment van boekingen (R8)
-split.csv              willekeurige split tegenover de split in de tijd (AUC)
-experiments.csv       gerichte varianten tegenover de referentie, op de validatie (R9)
-threshold.csv            de zekerheid, met k = 0 als nulbeleid, op de validatie (R10)
-dispersion.csv          geen, de huidige en een herijkte spreidingscorrectie (G4)
-robustness.csv        het vaste beleid (zekerheid 0,80) bij andere r en w (R11)
-scenario_optimum.csv   welke zekerheid bij welke r en w past (R11)
-maximum.csv            een maximum per nacht (5, 7,5, 10 % of geen) als beleidskeuze (R11)
-without_brake.csv         de modellen met het maximum van deel 1 (5 %) en zonder, met en zonder
-                       spreidingsfactor: wat kost elke rem?
-coverage_effect.csv     de MAE met alle nachten en met alleen de volledige (dekkingsregel)
-retraining.csv        vast model tegenover elke maand hertrainen, met het embargo (B1)
-retraining_month.csv  dezelfde vergelijking per hotel en maand: verdwijnt de seizoensbias?
+model_comparison.csv   all models, per booking and per hotel night, with training and prediction
+                       time
+night_diagnosis.csv    per hotel night of the chosen model: expected, real, k, euro
+loss.csv               where euros are left: the maximum, caution or moving guests, per model and
+                       hotel
+segment_night.csv      error and loss per hotel and month
+segment_booking.csv    predicted against real per segment of bookings
+split.csv              random split against the split in time (AUC)
+experiments.csv        targeted variants against the reference, on the validation
+threshold.csv          the certainty, with k = 0 as the zero policy, on the validation
+dispersion.csv         no, the current and a recalibrated correction of the spread
+robustness.csv         the fixed policy (certainty 0.80) with other r and w
+scenario_optimum.csv   which certainty fits which r and w
+maximum.csv            a maximum per night (5, 7.5, 10 % or none) as a policy choice
+without_brake.csv      the models with the maximum of part 1 (5 %) and without, with and without the
+                       spread factor: what does each brake cost?
+coverage_effect.csv    the MAE with all nights and with only the complete ones (coverage rule)
+retraining.csv         fixed model against retraining every month, with the embargo
+retraining_month.csv   the same comparison per hotel and month: does the seasonal bias disappear?
 """
 
 import copy
@@ -62,11 +62,12 @@ RG = [("validation", "training", "validation"), ("test", "retraining", "test")]
 
 
 class Setup:
-    """Wat elke vergelijking deelt: de data, de split, de capaciteit en de bezetting."""
+    """What every comparison shares: the data, the split, the capacity and the occupancy."""
 
     def __init__(self, raw: pd.DataFrame, cfg: dict, test_toegestaan: bool = False):
-        """`test_toegestaan`: alleen voor wat als "alleen rapporteren" gemerkt is. Een experiment
-        dat kiest, mag de test niet zien: ze is al niet meer blind (rapport/rapport.md, §5)."""
+        """`test_toegestaan` (test allowed): only for what is marked as "only report". An experiment
+        that chooses may not see the test: it is no longer blind (rapport/rapport.md, section 5).
+        """
         self.test_toegestaan = test_toegestaan
         self.cfg = cfg
         self.df = prepare(raw, cfg)
@@ -84,14 +85,14 @@ class Setup:
     def run(
         self, c: dict, period: str, learn: str, measure: str, window_months: int | None = None
     ) -> dict:
-        """Leer, voorspel en tel per hotel-nacht. Geeft kansen, label, nachten en tijden.
+        """Train, predict and count per hotel night. Returns probabilities, label, nights and times.
 
-        Met `window_months` leert het model alleen van de laatste maanden vóór het einde
-        van de training.
+        With `window_months`, the model only learns from the last months before the end of the
+        training.
         """
         if measure == "test" and not self.test_toegestaan:
             raise PermissionError(
-                "De test is afgeschermd: geef test_toegestaan=True, en alleen voor rapporteren"
+                "The test is protected: pass test_toegestaan=True, and only to report"
             )
         train_part = self.parts[learn]
         if window_months is not None:
@@ -123,7 +124,7 @@ class Setup:
 
 
 def booking_diagnostics(y: np.ndarray, p: np.ndarray) -> dict:
-    """Diagnostiek per boeking (geen ML-metriek van deel 1): AUC, Brier, log-loss en gemiddelden."""
+    """Diagnosis per booking (not an ML metric of part 1): AUC, Brier, log loss and means."""
     return {
         "auc": roc_auc_score(y, p),
         "brier": brier_score_loss(y, p),
@@ -134,7 +135,7 @@ def booking_diagnostics(y: np.ndarray, p: np.ndarray) -> dict:
 
 
 def both(table: pd.DataFrame) -> pd.Series:
-    """De rij "beide" (beide hotels samen) uit een beoordeling per hotel."""
+    """The row "both" (both hotels together) from an evaluation per hotel."""
     return table[table["hotel"] == "both"].iloc[0]
 
 
@@ -142,7 +143,7 @@ def both(table: pd.DataFrame) -> pd.Series:
 
 
 def model_comparison(o: Setup) -> tuple[pd.DataFrame, dict]:
-    """Alle varianten, met dezelfde data, dezelfde nachten en dezelfde beslisregel."""
+    """All variants, with the same data, the same nights and the same decision rule."""
     rows, saved = [], {}
     for kind, country in VARIANTS:
         c = with_variant(o.cfg, kind, country)
@@ -171,13 +172,13 @@ def model_comparison(o: Setup) -> tuple[pd.DataFrame, dict]:
 
 
 def losses(n: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Per volgeboekte nacht: wat met perfecte kennis te halen was, en waar het verschil zit.
+    """Per fully booked night: what perfect knowledge could earn, and where the difference is.
 
-    perfect        r × adr × echt: elke kamer die vrijkomt, extra verkocht, zonder maximum
-    through_maximum   r × adr × (echt − maximum): ook met perfecte kennis niet toegelaten
-    through_caution r × adr × (min(echt, maximum) − k): toegelaten, maar niet geadviseerd
-    through_walked  w × adr × (k − echt): te veel geadviseerd
-    De som van euro en de drie verliezen is perfect.
+    perfect          r × adr × real: every room that comes free sold extra, without a maximum
+    through_maximum  r × adr × (real − maximum): not allowed, even with perfect knowledge
+    through_caution  r × adr × (min(real, maximum) − k): allowed, but not advised
+    through_walked   w × adr × (k − real): too many advised
+    The sum of euro and the three losses is perfect.
     """
     r, w = cfg["amounts"]["r"], cfg["amounts"]["w"]
     full = n[n["full"]].copy()
@@ -191,8 +192,9 @@ def losses(n: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 
 def loss_table(saved: dict, o: Setup) -> pd.DataFrame:
-    """Waar de euro's verloren gaan tegenover perfect advies: door het maximum, door voorzicht
-    (te weinig kamers) of door doorverwezen gasten, per volle nacht."""
+    """Where euros are lost against perfect advice: through the maximum, through caution (too few
+    rooms) or through guests moved, per full night.
+    """
     rows = []
     for kind, country in VARIANTS:
         if country:
@@ -220,7 +222,7 @@ def loss_table(saved: dict, o: Setup) -> pd.DataFrame:
 
 
 def night_diagnosis(saved: dict, o: Setup) -> pd.DataFrame:
-    """Elke hotel-nacht van het gekozen model, met advies, uitkomst en euro's: voor de analyses."""
+    """Every hotel night of the chosen model, with advice, outcome and euros: for the analyses."""
     rows = []
     for period, _, _ in RG:
         b = saved[(*CHOSEN, period)]
@@ -235,7 +237,7 @@ def night_diagnosis(saved: dict, o: Setup) -> pd.DataFrame:
 
 
 def segment_night(diag: pd.DataFrame, o: Setup) -> pd.DataFrame:
-    """Per periode, hotel en maand: fout, adviezen en verlies. Elke nacht telt één keer."""
+    """Per period, hotel and month: error, advice and loss. Every night counts once."""
     v = losses(diag, o.cfg)
     diag = diag.assign(month=diag["night"].dt.to_period("M").astype(str))
     v = v.assign(month=v["night"].dt.to_period("M").astype(str))
@@ -265,7 +267,9 @@ def segment_night(diag: pd.DataFrame, o: Setup) -> pd.DataFrame:
 
 
 def segments(part: pd.DataFrame) -> dict[str, pd.Series]:
-    """De groepen waarin de fout per boeking bekeken wordt: hotel, segment, lead time, enz."""
+    """The groups in which the error per booking is examined: hotel, segment, lead time,
+    and so on.
+    """
     nights = part["stays_in_weekend_nights"] + part["stays_in_week_nights"]
     return {
         "hotel": part["hotel"],
@@ -285,8 +289,9 @@ def segments(part: pd.DataFrame) -> dict[str, pd.Series]:
 
 
 def segment_booking(saved: dict, o: Setup) -> pd.DataFrame:
-    """Voorspeld tegenover echt per segment, per boeking. Voor de oorzaak van de fout, niet
-    voor de euro's: die tellen per nacht, anders tel je dezelfde euro meermaals."""
+    """Predicted against real per segment, per booking. For the cause of the error, not for the
+    euros: those count per night, otherwise you count the same euro several times.
+    """
     rows = []
     for kind, country in [("rule_of_thumb", False), CHOSEN]:
         for period, _, measure in RG:
@@ -312,11 +317,11 @@ def segment_booking(saved: dict, o: Setup) -> pd.DataFrame:
 
 
 def random_split(o: Setup) -> pd.DataFrame:
-    """Waarom de split in de tijd: dezelfde modellen met een willekeurige split.
+    """Why the split is in time: the same models with a random split.
 
-    Willekeurig: 80/20 over training en validatie samen (de test blijft erbuiten). In de tijd:
-    leren op de training, meten op de validatie. Het verschil in AUC is de toekomst die bij een
-    willekeurige split in de training lekt.
+    Random: 80/20 over training and validation together (the test stays out of it). In time: learn
+    on the training, measure on the validation. The difference in AUC is the future that leaks into
+    the training with a random split.
     """
     from sklearn.model_selection import train_test_split
 
@@ -344,7 +349,7 @@ def random_split(o: Setup) -> pd.DataFrame:
 
 
 def variant(cfg: dict, **change) -> dict:
-    """Een kopie van de config met wijzigingen; `a__b=w` zet cfg["a"]["b"] op w."""
+    """A copy of the config with changes; `a__b=w` sets cfg["a"]["b"] to w."""
     c = copy.deepcopy(cfg)
     for path, value in change.items():
         target = c
@@ -356,7 +361,7 @@ def variant(cfg: dict, **change) -> dict:
 
 
 def window_trials(o: Setup, basis: dict) -> list[tuple[str, str, dict]]:
-    """Hoeveel historiek: het model op 12 maanden, de vuistregel met en zonder venster."""
+    """How much history: the model on 12 months, the rule of thumb with and without a window."""
     rule_of_thumb = with_variant(o.cfg, "rule_of_thumb", False)
     return [
         ("training_window", "boosting, alleen de laatste 12 maanden", {**basis, "_window": 12}),
@@ -374,7 +379,7 @@ def window_trials(o: Setup, basis: dict) -> list[tuple[str, str, dict]]:
 
 
 def feature_trials(basis: dict) -> list[tuple[str, str, dict]]:
-    """Eén feature erbij (het weeknummer) of eraf (`adr`)."""
+    """One feature more (the week number) or less (`adr`)."""
     num = basis["features"]["numeric"]
     return [
         (
@@ -391,12 +396,12 @@ def feature_trials(basis: dict) -> list[tuple[str, str, dict]]:
 
 
 def model_trials(basis: dict) -> list[tuple[str, str, dict]]:
-    """Regularisatie en weging van boosting.
+    """Regularisation and weighting of boosting.
 
-    Eén ronde regularisatie, gestart omdat de AUC op de training (0,85) ver boven die op de
-    validatie lag (0,69), verder dan bij de vuistregel (0,65 tegenover 0,56). De eerste instelling
-    had 200 iteraties; 100 iteraties was aantoonbaar beter en is overgenomen. Geen tweede ronde:
-    anders wordt het een zoektocht op de validatie.
+    One round of regularisation, started because the AUC on the training (0.85) was far above that
+    on the validation (0.69), further than for the rule of thumb (0.65 against 0.56). The first
+    setting had 200 iterations; 100 iterations was demonstrably better and was adopted. No second
+    round: otherwise it becomes a search on the validation.
     """
     boosting = basis["model"]["boosting"]
     small = {**boosting, "max_iter": 200, "max_leaf_nodes": 7, "min_samples_leaf": 300}
@@ -422,16 +427,16 @@ def model_trials(basis: dict) -> list[tuple[str, str, dict]]:
 def measure_trial(
     o: Setup, question: str, description: str, c: dict, reference: pd.Series | None
 ) -> tuple[dict, pd.Series]:
-    """Eén variant op de validatie, met het 90 %-interval van het verschil met de referentie.
+    """One variant on the validation, with the 90 % interval of the difference with the reference.
 
-    De eerste variant is de referentie zelf. Geeft de rij en de (eventueel nieuwe) referentie.
+    The first variant is the reference itself. Returns the row and the (possibly new) reference.
     """
     window = c.pop("_window", None) if "_window" in c else None
     r = o.run(c, "validation", "training", "validation", window_months=window)
     error = r["nights"].set_index(["hotel", "night"]).eval("abs(expected - actual)")
     if reference is None:
         reference = error
-    # Per nacht: |fout variant| − |fout referentie|. Negatief: de variant doet het beter.
+    # Per night: |error variant| − |error reference|. Negative: the variant does better.
     low, high = bootstrap((error - reference).dropna(), o.cfg["model"]["seed"])
     factor = dispersion_factor(r["nights"])
     t = both(assess(r["nights"], factor, o.cap, o.occupied, c))
@@ -457,11 +462,11 @@ def measure_trial(
 
 
 def experiments(o: Setup) -> pd.DataFrame:
-    """Elke variant beantwoordt één vraag, tegenover een vaste referentie, op de validatie.
+    """Every variant answers one question, against a fixed reference, on the validation.
 
-    Een variant vervangt de referentie alleen als ze aantoonbaar beter is: de bovengrens van
-    het 90 %-bootstrapinterval van het verschil in absolute fout per nacht ligt onder 0.
-    Dezelfde regel als voor de zekerheid (zie `threshold()`).
+    A variant only replaces the reference if it is demonstrably better: the upper limit of the 90 %
+    bootstrap interval of the difference in absolute error per night is below 0. The same rule as
+    for the certainty (see `threshold()`).
     """
     basis = with_variant(o.cfg, *CHOSEN)
     trials = [
@@ -481,14 +486,14 @@ def experiments(o: Setup) -> pd.DataFrame:
 
 
 def euro_per_night(b: dict, o: Setup, confidence: float, cfg: dict | None = None) -> pd.Series:
-    """De europroxy van elke volgeboekte nacht, bij een zekerheid."""
+    """The euro proxy of every fully booked night, at a certainty."""
     c = b["cfg"] if cfg is None else cfg
     _, n = assess(b["nights"], b["factor"], o.cap, o.occupied, c, confidence, detail=True)
     return n.loc[n["full"], "euro"].reset_index(drop=True)
 
 
 def bootstrap(difference: pd.Series, seed: int, repetitions: int = 2000) -> tuple[float, float]:
-    """90 %-interval van het gemiddelde verschil per nacht, door nachten opnieuw te trekken."""
+    """90 % interval of the mean difference per night, by resampling nights."""
     rng = np.random.default_rng(seed)
     v = difference.to_numpy()
     means = v[rng.integers(0, len(v), size=(repetitions, len(v)))].mean(axis=1)
@@ -496,12 +501,12 @@ def bootstrap(difference: pd.Series, seed: int, repetitions: int = 2000) -> tupl
 
 
 def threshold(saved: dict, o: Setup) -> pd.DataFrame:
-    """Elke zekerheid op de validatie, plus het nulbeleid. Hier wordt gekozen.
+    """Every certainty on the validation, plus the zero policy. The choice is made here.
 
-    Keuzeregel, vooraf vastgelegd: de zekerheid uit de bedragen, w / (r + w). Een andere
-    zekerheid vervangt ze alleen als ze binnen de risicogrens blijft én aantoonbaar meer
-    oplevert: de ondergrens van het 90 %-bootstrapinterval van het verschil per volle nacht
-    ligt boven 0. Met een dertigtal volle nachten is een klein verschil anders toeval.
+    Decision rule, fixed in advance: the certainty from the amounts, w / (r + w). Another certainty
+    only replaces it if it stays within the risk limit and also demonstrably earns more: the lower
+    limit of the 90 % bootstrap interval of the difference per full night is above 0. With about
+    thirty full nights, a small difference is otherwise chance.
     """
     b = saved[(*CHOSEN, "validation")]
     current = o.cfg["advice"]["confidence"]
@@ -539,19 +544,19 @@ def threshold(saved: dict, o: Setup) -> pd.DataFrame:
 
 
 def recalibrate(nights: pd.DataFrame, scale: dict[str, float]) -> pd.DataFrame:
-    """Verwacht × schaal per hotel. Haalt een systematische over- of onderschatting weg."""
+    """Expected × scale per hotel. Removes a systematic over- or underestimate."""
     out = nights.copy()
     out["expected"] = out["expected"] * out["hotel"].map(scale)
     return out
 
 
 def dispersion(saved: dict, o: Setup) -> pd.DataFrame:
-    """Drie manieren om de onzekerheid te behandelen, afgesteld op het ene blok en gemeten op
-    een later blok. De factor meet nu twee dingen: groepen die samen annuleren, en de bias van
-    het model. Herijkt: eerst de bias weg (schaal = echt / verwacht per hotel), dan de factor.
+    """Three ways to handle the uncertainty, tuned on one block and measured on a later block. The
+    factor now measures two things: groups that cancel together, and the bias of the model.
+    Recalibrated: first remove the bias (scale = real / expected per hotel), then the factor.
 
-    Blokken: afstemmen op januari-februari, meten op maart (validatie, hier wordt gekozen);
-    afstemmen op de hele validatie, meten op de test (alleen rapporteren).
+    Blocks: tune on January-February, measure on March (validation, the choice is made here); tune
+    on the whole validation, measure on the test (only report).
     """
     val = saved[(*CHOSEN, "validation")]["nights"]
     test = saved[(*CHOSEN, "test")]["nights"]
@@ -602,7 +607,7 @@ R_W = [(r, w) for r in (0.3, 0.5, 0.7) for w in (1.0, 2.0, 3.0)]
 
 
 def robustness(saved: dict, o: Setup) -> pd.DataFrame:
-    """Het beleid ligt vast (zekerheid uit de config). Blijft het de moeite bij andere bedragen?"""
+    """The policy is fixed (certainty from the config). Is it still worth it with other amounts?"""
     rows = []
     for period, _, _ in RG:
         b = saved[(*CHOSEN, period)]
@@ -623,8 +628,9 @@ def robustness(saved: dict, o: Setup) -> pd.DataFrame:
 
 
 def scenario_optimum(saved: dict, o: Setup) -> pd.DataFrame:
-    """Per r en w mag het beleid opnieuw gekozen worden: de theorie (w / (r + w)) tegenover het
-    beste punt op de validatie."""
+    """Per r and w the policy may be chosen again: the theory (w / (r + w)) against the best point
+    on the validation.
+    """
     b = saved[(*CHOSEN, "validation")]
     confidences = confidences_profit_curve(o.cfg)
     rows = []
@@ -653,7 +659,7 @@ def scenario_optimum(saved: dict, o: Setup) -> pd.DataFrame:
 
 
 def maximum(saved: dict, o: Setup) -> pd.DataFrame:
-    """Het maximum per nacht: een keuze van het hotel om de gast te beschermen, niet van ons."""
+    """The maximum per night: a choice of the hotel to protect the guest, not ours."""
     rows = []
     for period, _, _ in RG:
         b = saved[(*CHOSEN, period)]
@@ -674,17 +680,17 @@ def maximum(saved: dict, o: Setup) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-MAX_PART1 = 0.05  # het maximum uit deel 1, weggehaald na without_brake.csv
-WITHOUT_MAX = None  # geen maximum: k is alleen begrensd door de capaciteit
+MAX_PART1 = 0.05  # the maximum from part 1, removed after without_brake.csv
+WITHOUT_MAX = None  # no maximum: only the capacity limits k
 
 
 def without_brake(saved: dict, o: Setup) -> pd.DataFrame:
-    """De modellen vergeleken op de europroxy zonder de remmen van het beleid.
+    """The models compared on the euro proxy without the brakes of the policy.
 
-    Het maximum van 5 % bindt in City op bijna elke testnacht. Dan beslist het maximum, niet het
-    model, en lijken alle modellen even goed. Hier dezelfde beslisregel, met en zonder maximum,
-    en met en zonder spreidingsfactor. Zo is te zien wat het model zelf waard is, en welke rem wat
-    kost. Een variant is alleen verantwoord als ze binnen de risicogrens blijft.
+    In City, the maximum of 5 % is reached on almost every test night. Then the maximum decides, not
+    the model, and all models look equally good. Here is the same decision rule, with and without a
+    maximum, and with and without the spread factor. That shows what the model itself is worth, and
+    what each brake costs. A variant is only justified if it stays within the risk limit.
     """
     rows = []
     for kind, country in VARIANTS:
@@ -718,13 +724,13 @@ def without_brake(saved: dict, o: Setup) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# ---------------------------------------------------------------------- periodegrenzen
+# ---------------------------------------------------------------------- edges of a period
 
 
 def coverage_effect(raw: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Wat de dekkingsregel aan de MAE verandert: alle nachten tegenover de volledige.
+    """What the coverage rule changes in the MAE: all nights against the complete ones.
 
-    Alleen de nachten die wegvallen verschillen; het model en de beslisregel blijven gelijk.
+    Only the nights that are dropped differ; the model and the decision rule stay the same.
     """
     rows = []
     for min_coverage in (0.0, cfg["evaluation"]["min_coverage"]):
@@ -745,28 +751,29 @@ def coverage_effect(raw: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# ---------------------------------------------------------------------------- hertraining
+# ---------------------------------------------------------------------------- retraining
 
 
 def retrain_limit(month_start: pd.Timestamp, cfg: dict) -> pd.Timestamp:
-    """De laatste aankomst die mee mag in een hertraining vóór deze maand.
+    """The last arrival that may be used in a retraining before this month.
 
-    Zelfde regel als `limits()`: op het eerste beslismoment van de maand (horizon dagen vóór
-    de eerste aankomst) moet de afloop gekend zijn, en een no-show ken je pas de dag erna.
+    The same rule as `limits()`: on the first decision date of the month (horizon days before the
+    first arrival) the outcome has to be known, and you only know a no-show the day after.
     """
     embargo = pd.Timedelta(days=cfg["label"]["horizon_days"] + 1)
     return pd.Timestamp(month_start) - embargo - pd.Timedelta(days=1)
 
 
 def month_starts(start: pd.Timestamp, end: pd.Timestamp) -> list[pd.Timestamp]:
-    """De eerste dag van elke maand tussen `start` en `end`."""
+    """The first day of every month between `start` and `end`."""
     return list(pd.date_range(pd.Timestamp(start), pd.Timestamp(end), freq="MS"))
 
 
 def predict_per_month(o: Setup, c: dict, period: str) -> tuple[np.ndarray, list[dict]]:
-    """Elke maand een nieuw model, geleerd op alles wat op het eerste beslismoment van die
-    maand gekend is. Een boeking krijgt de kans van het model van haar aankomstmaand
-    (contract A: het beslismoment hangt aan de aankomst)."""
+    """A new model every month, trained on everything that is known on the first decision date of
+    that month. A booking gets the probability of the model of its arrival month (contract A: the
+    decision date is tied to the arrival).
+    """
     measure = o.parts[period]
     arrival_measure = arrival_date(measure)
     arrival_everything = arrival_date(o.df)
@@ -781,7 +788,7 @@ def predict_per_month(o: Setup, c: dict, period: str) -> tuple[np.ndarray, list[
             p[in_month.to_numpy()] = predict_probabilities(model, measure[in_month], c)
         models.append({"month": f"{month:%Y-%m}", "learn_tot": limit, "bookings": len(learn)})
     if np.isnan(p).any():
-        raise ValueError(f"{period}: niet elke boeking kreeg een kans")
+        raise ValueError(f"{period}: not every booking got a probability")
     return p, models
 
 
@@ -794,7 +801,7 @@ def retraining_rows(
     difference,
     interval,
 ) -> list[dict]:
-    """De rijen van één variant in één periode, per hotel en voor beide samen."""
+    """The rows of one variant in one period, per hotel and for both together."""
     is_variant = variant_name != "vast model (referentie)"
     low, high = interval
     return [
@@ -821,15 +828,14 @@ def retraining_rows(
 
 
 def retraining(saved: dict, o: Setup, per_month: dict) -> pd.DataFrame:
-    """Vraag: verkleint elke maand hertrainen de seizoensbias en de MAE?
+    """Question: does retraining every month reduce the seasonal bias and the MAE?
 
-    Referentie: het vaste model (geleerd tot het einde van de training, of de hertraining voor
-    de test). Variant: per maand opnieuw leren, met hetzelfde embargo. Spreidingsfactor zoals
-    in `experiments()`: geschat op de validatie van de variant zelf; voor de test die van de
-    validatie. Keuzeregel, vooraf vastgelegd: de variant wordt het beleid als het
-    90 %-bootstrapinterval van het verschil in absolute fout per nacht onder 0 ligt én het
-    advies binnen de risicogrens blijft. Gekozen wordt op de validatie; de test wordt alleen
-    gerapporteerd.
+    Reference: the fixed model (trained up to the end of the training, or of the retraining for the
+    test). Variant: train again every month, with the same embargo. Spread factor as in
+    `experiments()`: estimated on the validation of the variant itself; for the test that of the
+    validation. Decision rule, fixed in advance: the variant becomes the policy if the 90 %
+    bootstrap interval of the difference in absolute error per night is below 0 and the advice stays
+    within the risk limit. The choice is made on the validation; the test is only reported.
     """
     c = with_variant(o.cfg, *CHOSEN)
     seed = o.cfg["model"]["seed"]
@@ -858,14 +864,14 @@ def retraining(saved: dict, o: Setup, per_month: dict) -> pd.DataFrame:
 
 
 def month_models(o: Setup) -> dict[str, tuple[np.ndarray, pd.DataFrame]]:
-    """Per periode: de kansen van elke maand hertrainen, en de volledige hotel-nachten."""
+    """Per period: the probabilities of retraining every month, and the complete hotel nights."""
     c = with_variant(o.cfg, *CHOSEN)
     out = {}
     for period, _, measure in RG:
         p, models = predict_per_month(o, c, measure)
         for m in models:
             logger.info(
-                "  %s %s: geleerd tot %s, %d boekingen",
+                "  %s %s: trained up to %s, %d bookings",
                 period,
                 m["month"],
                 f"{m['learn_tot']:%d-%m-%Y}",
@@ -881,7 +887,7 @@ def month_models(o: Setup) -> dict[str, tuple[np.ndarray, pd.DataFrame]]:
 
 
 def retraining_per_month(saved: dict, per_month: dict) -> pd.DataFrame:
-    """Bias en MAE per hotel en maand, vast model tegenover elke maand hertrainen."""
+    """Bias and MAE per hotel and month, fixed model against retraining every month."""
     rows = []
     for period, _, _ in RG:
         _, nights = per_month[period]
@@ -906,12 +912,12 @@ def retraining_per_month(saved: dict, per_month: dict) -> pd.DataFrame:
 
 
 def write(table: pd.DataFrame, out: Path, file: str) -> None:
-    """Schrijf een tabel naar de auditmap en toon ze in de log."""
+    """Write a table to the audit folder and show it in the log."""
     table.to_csv(out / file, index=False, float_format="%.4f")
     logger.info("%s\n%s", file, table.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
 
 
-# Analyses op de modelvergelijking: elk krijgt (bewaard, o) en geeft één tabel
+# Analyses on the model comparison: each one gets (saved, o) and returns one table
 ANALYSES = {
     "threshold.csv": threshold,
     "dispersion.csv": dispersion,
@@ -923,7 +929,7 @@ ANALYSES = {
 
 
 def model_comparison_and_diagnose(o: Setup, out: Path) -> dict:
-    """De modelvergelijking en de analyses per nacht, segment en split. Geeft `saved` terug."""
+    """The model comparison and the analyses per night, segment and split. Returns `saved`."""
     comparison, saved = model_comparison(o)
     write(
         comparison[comparison["hotel"] == "both"].drop(columns="hotel"),
@@ -941,31 +947,31 @@ def model_comparison_and_diagnose(o: Setup, out: Path) -> dict:
 
 @stop_on_error()
 def main() -> None:
-    """python -m src.research.experiments: de vergelijking, de experimenten (R9), de analyses."""
+    """python -m src.research.experiments: the comparison, the experiments and the analyses."""
     cfg = load_config()
     set_up_logging(cfg, "experiments")
     out = cfg["results"] / "audit"
     out.mkdir(parents=True, exist_ok=True)
-    # De modelvergelijking rapporteert ook de test (alleen rapporteren, niets kiezen)
+    # The model comparison also reports the test (only report, choose nothing)
     o = Setup(load_data(cfg["data"]["path"]), cfg, test_toegestaan=True)
     for period in ["validation", "test"]:
         logger.info(
-            "%s: aankomst %s tot %s",
+            "%s: arrival %s to %s",
             period,
             f"{arrival_date(o.parts[period]).min():%d-%m-%Y}",
             f"{arrival_date(o.parts[period]).max():%d-%m-%Y}",
         )
     saved = model_comparison_and_diagnose(o, out)
-    logger.info("Experimenten (validatie)")
+    logger.info("Experiments (validation)")
     write(experiments(o), out, "experiments.csv")
     for file, analyse in ANALYSES.items():
         write(analyse(saved, o), out, file)
     write(coverage_effect(load_data(cfg["data"]["path"]), cfg), out, "coverage_effect.csv")
-    logger.info("Elke maand hertrainen")
+    logger.info("Retraining every month")
     per_month = month_models(o)
     write(retraining(saved, o, per_month), out, "retraining.csv")
     write(retraining_per_month(saved, per_month), out, "retraining_month.csv")
-    logger.info("Weggeschreven naar %s", out)
+    logger.info("Written to %s", out)
 
 
 if __name__ == "__main__":

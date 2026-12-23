@@ -1,15 +1,15 @@
-# Taak 3.6 (E5). Vastgelegd vóór de meting.
+# E5. Recorded before the measurement.
 hypothesis: >
-  Boosting wint niet alleen op het ene validatieblok (Q1 2017, winter), maar over meerdere
-  kwartalen, telkens geleerd op alles vóór het embargo.
-baseline: "vuistregel"
+  Boosting does not only win on the one validation block (Q1 2017, winter), but over several quarters,
+  each time trained on everything before the embargo.
+baseline: "rule of thumb"
 alternatives: ["logreg", "boosting"]
 metrics:
-  ml: "MAE, bias, AUC, Brier, logloss per fold × hotel"
-  software: "leertijd per fold"
-  business: "€ per volle nacht en te veel per fold × hotel (spreidingsfactor uit de vorige fold)"
+  ml: "MAE, bias, AUC, Brier, log loss per fold × hotel"
+  software: "training time per fold"
+  business: "€ per full night and too many per fold × hotel (spread factor from the previous fold)"
 decision_rule: >
-  Boosting blijft de keuze als de gemiddelde MAE over de folds het laagst is, boosting in minstens
-  3 van de 4 folds wint van logreg, en geen fold × hotel van boosting boven de risicogrens zit.
-  Anders wordt de keuze heroverwogen en gerapporteerd.
-evaluation_blocks: "zie rolling.meetblokken in configs/default.yaml"
+  Boosting stays the choice if the mean MAE over the folds is the lowest, boosting beats logreg in at
+  least 3 of the 4 folds, and no fold × hotel of boosting is above the risk limit. Otherwise the choice
+  is reconsidered and reported.
+evaluation_blocks: "see rolling.evaluation_blocks in configs/default.yaml"

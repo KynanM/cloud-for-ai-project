@@ -1,19 +1,19 @@
-# Taak 1.6 (E9). Vastgelegd vóór de meting.
+# E9. Recorded before the measurement.
 hypothesis: >
-  per_night() rolt elk verblijf uit tot boeking-nachten en filtert pas daarna op de adviesnacht.
-  Voor één nacht volstaat het om de boekingen te selecteren waarvan het verblijf die nacht bevat:
-  zelfde uitvoer, minder tijd en minder geheugen, vooral bij lange verblijven.
-baseline: "per_night(deel, kansen, cfg, begin=nacht, einde=nacht)"
-alternatives: ["per_night_single(deel, kansen, cfg, nacht)"]
+  per_night() writes out every stay into booking nights and only then filters on the advice night. For one
+  night it is enough to select the bookings whose stay includes that night: the same output, less time and
+  less memory, above all for long stays.
+baseline: "per_night(part, probabilities, cfg, start=night, end=night)"
+alternatives: ["per_night_single(part, probabilities, cfg, night)"]
 metrics:
-  ml: "uitvoer identiek (assert_frame_equal), dus k identiek"
+  ml: "identical output (assert_frame_equal), so identical k"
   software: >
-    tijd van de aggregatie (mediaan en p95 over 30 runs) en de piek van de toegewezen bytes
-    tijdens de aggregatie (tracemalloc: numpy-arrays tellen mee); daarna de latency van de kern
-  business: "€ identiek"
+    time of the aggregation (median and p95 over 30 runs) and the peak of the allocated bytes during the
+    aggregation (tracemalloc: numpy arrays count too); then the latency of the core
+  business: "€ identical"
 decision_rule: >
-  Overnemen in run_job() als de uitvoer identiek is EN op de normale workload de p95 van de
-  kernlatency minstens 10 % lager is OF de geheugenpiek van de aggregatie minstens 20 % lager is.
-  Anders afwijzen en documenteren in docs/optimalisaties.md.
+  Adopt in run_job() if the output is identical AND, on the normal workload, the p95 of the core latency is
+  at least 10 % lower OR the peak memory of the aggregation is at least 20 % lower. Otherwise reject, and
+  record it in docs/optimalisaties.md.
 workloads: [normal, short_stay, long_stay, scale_10k, scale_100k]
 repetitions: { warmup: 3, measured: 30 }

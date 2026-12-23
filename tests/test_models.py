@@ -1,5 +1,5 @@
-"""De drie soorten uit `model.kind`, en het land aan of uit. Elk gekozen model moet dezelfde
-beloftes houden: kansen, ruwe rijen aankunnen, opgeslagen en teruggeladen hetzelfde geven.
+"""The three kinds from `model.kind`, and the country on or off. Every chosen model has to keep the
+same promises: probabilities, accepting raw rows, and the same result after saving and loading.
 """
 
 import copy
@@ -14,7 +14,7 @@ from src.features import country_as_group
 from src.predict import predict_probabilities
 from src.train import build_pipeline, features_and_label, splits
 
-# Elke test hier traint logreg en boosting, met en zonder land: buiten de snelle set
+# Every test here trains logreg and boosting, with and without country: outside the quick set
 pytestmark = pytest.mark.slow
 
 KINDS = ["rule_of_thumb", "logreg", "boosting"]
@@ -38,7 +38,7 @@ def kind_and_model(request, parts, cfg):
     return c, build_pipeline(c).fit(*features_and_label(parts["training"], c))
 
 
-def test_kansen_tussen_0_en_1_zonder_nan(kind_and_model, parts):
+def test_probabilities_between_0_and_1_without_nan(kind_and_model, parts):
     c, model = kind_and_model
     probabilities = predict_probabilities(model, parts["validation"], c)
     assert probabilities.shape == (len(parts["validation"]),)
@@ -46,8 +46,8 @@ def test_kansen_tussen_0_en_1_zonder_nan(kind_and_model, parts):
     assert np.all((probabilities >= 0) & (probabilities <= 1))
 
 
-def test_neemt_ruwe_rijen(kind_and_model, parts):
-    # Lege agent, children en country, een land dat nooit voorkwam, en een kolom te veel
+def test_accepts_raw_rows(kind_and_model, parts):
+    # Empty agent, children and country, a country that never occurred, and one column too many
     c, model = kind_and_model
     raw = parts["validation"].head(3).copy()
     raw["agent"] = np.nan
@@ -67,9 +67,9 @@ def test_persistence(kind_and_model, parts, tmp_path):
     )
 
 
-def test_functies_in_de_pijplijn_staan_niet_in_train(kind_and_model):
-    # `python -m src.train` draait als __main__: een functie uit train.py kan je na het
-    # opslaan niet meer laden in src.predict. Zie src/features.py.
+def test_functions_in_the_pipeline_are_not_in_train(kind_and_model):
+    # `python -m src.train` runs as __main__: a function from train.py cannot be loaded in
+    # src.predict after saving. See src/features.py.
     c, model = kind_and_model
     functions = [
         step.func
@@ -82,14 +82,14 @@ def test_functies_in_de_pijplijn_staan_niet_in_train(kind_and_model):
 
 
 def _all_steps(object_):
-    """Elke stap in een pijplijn, ook in geneste pijplijnen en ColumnTransformers."""
+    """Every step in a pipeline, also in nested pipelines and ColumnTransformers."""
     yield object_
     children = getattr(object_, "steps", None) or getattr(object_, "transformers_", None) or []
     for kind in children:
         yield from _all_steps(kind[1])
 
 
-def test_boosting_zelfde_seed_zelfde_model(parts, cfg):
+def test_boosting_same_seed_same_model(parts, cfg):
     c = with_variant(cfg, "boosting")
     X, y = features_and_label(parts["training"], c)
     first = build_pipeline(c).fit(X, y)
@@ -101,32 +101,32 @@ def test_boosting_zelfde_seed_zelfde_model(parts, cfg):
 
 
 @pytest.mark.parametrize("kind", ["logreg", "boosting"])
-def test_met_land_hangt_de_kans_af_van_het_land(kind, parts, cfg):
-    # Arrange: dezelfde boekingen, één keer uit Portugal en één keer uit Spanje
+def test_with_country_the_probability_depends_on_the_country(kind, parts, cfg):
+    # Arrange: the same bookings, once from Portugal and once from Spain
     c = with_variant(cfg, kind, country=True)
     model = build_pipeline(c).fit(*features_and_label(parts["training"], c))
     portugal = parts["validation"].head(50).assign(country="PRT")
     spain = portugal.assign(country="ESP")
 
-    # Act en Assert
+    # Act and Assert
     assert not np.allclose(
         predict_probabilities(model, portugal, c), predict_probabilities(model, spain, c)
     )
 
 
 @pytest.mark.parametrize("kind", ["logreg", "boosting"])
-def test_zonder_land_heeft_het_land_niet_nodig(kind, parts, cfg):
+def test_without_country_does_not_need_the_country(kind, parts, cfg):
     c = with_variant(cfg, kind, country=False)
     model = build_pipeline(c).fit(*features_and_label(parts["training"], c))
     without_column = parts["validation"].head(5).drop(columns="country")
     assert predict_probabilities(model, without_column, c).shape == (5,)
 
 
-def test_land_als_groep():
+def test_country_as_group():
     countries = pd.DataFrame({"country": ["PRT", "ESP", np.nan, "XXX"]})
     assert country_as_group(countries)["country"].tolist() == ["PRT", "rest", "rest", "rest"]
 
 
-def test_onbekende_soort_wordt_geweigerd(cfg):
+def test_unknown_kind_is_refused(cfg):
     with pytest.raises(ValueError, match="Unknown model.kind"):
         build_pipeline(with_variant(cfg, "random_forest"))

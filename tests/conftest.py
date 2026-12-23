@@ -1,4 +1,4 @@
-"""Gedeelde fixtures: één keer data inlezen en één keer trainen, voor alle tests."""
+"""Shared fixtures: read the data once and train once, for all tests."""
 
 import pytest
 
@@ -14,13 +14,13 @@ def cfg():
 
 @pytest.fixture(scope="session")
 def raw(cfg):
-    """De export zoals ze in de csv staat, gevalideerd."""
+    """The export as it is in the CSV, validated."""
     return load_data(cfg["data"]["path"])
 
 
 @pytest.fixture(scope="session")
 def df(raw, cfg):
-    """Opgeschoond en met label: wat het model ziet."""
+    """Cleaned and with a label: what the model sees."""
     return prepare(raw, cfg)
 
 

@@ -1,6 +1,6 @@
-"""De API (deel 3): contract, nette fouten, en hetzelfde advies als de opdrachtregel.
+"""The API (part 3): contract, clean errors, and the same advice as the command line.
 
-Labo 7: "pytest tot groen". Getest met FastAPI's TestClient, zonder server.
+Lab 7: run pytest until it is green. Tested with FastAPI's TestClient, without a server.
 """
 
 import json
@@ -11,7 +11,7 @@ import typing
 import pandas as pd
 import pytest
 
-# TestClient heeft httpx nodig, en dat staat alleen in de dev-lock: zonder httpx overslaan
+# TestClient needs httpx, and that is only in the dev lock: skip without httpx
 pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -20,8 +20,8 @@ from src import schema  # noqa: E402
 from src.data import load_data  # noqa: E402
 from src.predict import load_advice, load_model, run_job  # noqa: E402
 
-# Elke test hier laadt de API en start een proces: buiten de snelle set (pytest -m "not slow").
-# Deel 3: buiten pytest -m "not part3"
+# Every test here loads the API and starts a process: outside the quick set (pytest -m "not slow").
+# Part 3: outside pytest -m "not part3"
 pytestmark = [pytest.mark.slow, pytest.mark.part3]
 
 NIGHT = "2017-08-15"
@@ -31,7 +31,7 @@ AS_OF = "2017-07-16"
 @pytest.fixture(scope="module")
 def client(cfg):
     if not cfg["model"]["manifest_path"].exists():
-        pytest.skip("geen getraind model in models/: eerst python -m src.train")
+        pytest.skip("no trained model in models/: run python -m src.train first")
     from src.serving.api import app
 
     with TestClient(app, raise_server_exceptions=False) as c:
@@ -81,7 +81,7 @@ def test_health_shows_the_commit_from_render(client, monkeypatch):
     assert client.get("/health").json()["commit"] == "abc123"
 
 
-def test_advies_is_dat_van_de_opdrachtregel(client, bookings, cfg):
+def test_advice_is_that_of_the_command_line(client, bookings, cfg):
     response = client.post("/advice", json=request(bookings))
     assert response.status_code == 200, response.text
     content = response.json()
@@ -114,7 +114,7 @@ def test_advies_is_dat_van_de_opdrachtregel(client, bookings, cfg):
         ("stays_in_week_nights", 10**12),
     ],
 )
-def test_ongeldig_veld_geeft_422_met_de_veldnaam(client, bookings, field, value):
+def test_invalid_field_gives_422_with_the_field_name(client, bookings, field, value):
     broken = [dict(b) for b in bookings]
     broken[3][field] = value
     response = client.post("/advice", json=request(broken))
@@ -138,7 +138,7 @@ def test_the_longest_allowed_stay_gives_an_advice(client, bookings):
     assert client.post("/advice", json=request(longest)).status_code == 200
 
 
-def test_ontbrekend_veld(client, bookings):
+def test_missing_field(client, bookings):
     broken = [dict(b) for b in bookings]
     del broken[0]["adr"]
     response = client.post("/advice", json=request(broken))
@@ -146,20 +146,20 @@ def test_ontbrekend_veld(client, bookings):
     assert any(f["field"] == "bookings.0.adr" for f in response.json()["fields"])
 
 
-def test_geen_json(client):
+def test_not_json(client):
     response = client.post(
-        "/advice", content=b"geen json", headers={"content-type": "application/json"}
+        "/advice", content=b"not json", headers={"content-type": "application/json"}
     )
     assert response.status_code == 422
     assert "Traceback" not in response.text
 
 
-def test_lege_lijst(client):
+def test_empty_list(client):
     response = client.post("/advice", json=request([]))
     assert response.status_code == 422
 
 
-def test_buiten_scope_wordt_uitgesloten_met_reden(client, bookings):
+def test_out_of_scope_is_excluded_with_a_reason(client, bookings):
     mixed = [dict(b) for b in bookings]
     mixed[0]["deposit_type"] = "Non Refund"
     mixed[1]["lead_time"] = 10
@@ -169,7 +169,7 @@ def test_buiten_scope_wordt_uitgesloten_met_reden(client, bookings):
     assert reasons == {0: "non_refund", 1: "lead_time_below_horizon"}
 
 
-def test_as_of_buiten_contract_a(client, bookings):
+def test_as_of_outside_contract_a(client, bookings):
     response = client.post("/advice", json=request(bookings, as_of="2017-08-01"))
     assert response.status_code == 422
     assert response.json()["reason"] == "as_of_not_contract_a"
@@ -189,8 +189,8 @@ def literal_values(annotation) -> set:
     return set().union(*(literal_values(a) for a in args)) if args else set()
 
 
-def test_pydantic_en_pandera_zeggen_hetzelfde():
-    # Twee lagen validatie mogen niet uit elkaar lopen: zelfde kolommen, zelfde toegelaten waarden
+def test_pydantic_and_pandera_say_the_same():
+    # Two layers of validation may not drift apart: the same columns, the same allowed values
     from src.serving.api import Booking
 
     fields = Booking.model_fields
@@ -203,8 +203,8 @@ def test_pydantic_en_pandera_zeggen_hetzelfde():
         assert (fields[name].default is None) == column.nullable, name
 
 
-def test_de_api_laadt_de_trainingscode_niet():
-    # In een apart proces: in deze testsessie is src.train al door andere tests geladen
+def test_the_api_does_not_load_the_training_code():
+    # In a separate process: in this test session, other tests have already loaded src.train
     code = "import sys, src.serving.api; print('src.train' in sys.modules)"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "False"

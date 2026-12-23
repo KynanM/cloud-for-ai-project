@@ -1,32 +1,32 @@
 column,rol,meaning,known_on_T,kan_later_change,historical_evidence,decision,measured_effect
-lead_time,feature,dagen tussen boeking en aankomst,ja,nee,vast na het boeken; de export toont geen tweede waarde,behouden,
-stays_in_weekend_nights,feature,weekendnachten van het verblijf,ja (geboekt),ja (wijziging of vroeger vertrek),20 % van de actieve boekingen heeft booking_changes > 0; wanneer staat er niet in,behouden met beperking,"zonder verblijfsduur: MAE +0,17 [-0,17; +0,57] (features.csv)"
-stays_in_week_nights,feature,weeknachten van het verblijf,ja (geboekt),ja (wijziging of vroeger vertrek),zie stays_in_weekend_nights,behouden met beperking,"zonder verblijfsduur: MAE +0,17 [-0,17; +0,57] (features.csv)"
-adults,feature,aantal volwassenen,ja,ja (wijziging),zie booking_changes,behouden met beperking,"samen met de andere S1-kolommen weg: MAE +0,12 [-0,25; +0,49] (features.csv)"
-children,feature,aantal kinderen,ja,ja (wijziging),zie booking_changes,behouden met beperking,"samen met de andere S1-kolommen weg: MAE +0,12 [-0,25; +0,49] (features.csv)"
-babies,feature,aantal baby's,ja,ja (wijziging),zie booking_changes,behouden met beperking,"samen met de andere S1-kolommen weg: MAE +0,12 [-0,25; +0,49] (features.csv)"
-is_repeated_guest,feature,eerder al gast,ja,nee,profiel bij het boeken,behouden,
-previous_cancellations,feature,eerdere annulaties van deze klant,ja,ja (latere boekingen van dezelfde klant),telt alleen boekingen vóór deze; niet na te gaan per datum,behouden met beperking,"zonder previous_*: MAE -0,18 [-0,53; +0,18] (features.csv)"
-previous_bookings_not_canceled,feature,eerdere niet-geannuleerde boekingen,ja,ja,zie previous_cancellations,behouden met beperking,"zonder previous_*: MAE -0,18 [-0,53; +0,18] (features.csv)"
-adr,feature,gemiddelde prijs per nacht,ja (geboekt tarief),mogelijk herrekend na het verblijf,notebook sectie 10: geannuleerd houdt het geboekte tarief; zelfde verdeling per hotel/segment/maand; afronden verandert de AUC niet (0.696 tegenover 0.695); zonder adr MAE 4.72 tegenover 4.72 (experiments.csv; met 200 iteraties was het 5.08 tegenover 4.87),behouden,"zonder adr: MAE +0,00 [-0,13; +0,13] (features.csv)"
-hotel,feature,City of Resort,ja,nee,fixed,behouden,
-arrival_date_month,feature,maand van aankomst,ja,ja (datumwijziging),zie booking_changes,behouden met beperking,
-meal,feature,maaltijdformule,ja,ja (wijziging),zie booking_changes,behouden met beperking,"samen met de andere S1-kolommen weg: MAE +0,12 [-0,25; +0,49] (features.csv)"
-market_segment,feature,marktsegment,ja,nee,toegekend bij het boeken; wel een omweg naar het land (AUC 0.70 om PRT te raden; notebook sectie 9),behouden met beperking,
-distribution_channel,feature,verkoopkanaal,ja,nee,toegekend bij het boeken,behouden,
-reserved_room_type,feature,geboekt kamertype,ja,ja (wijziging),zie booking_changes,behouden met beperking,"samen met de andere S1-kolommen weg: MAE +0,12 [-0,25; +0,49] (features.csv)"
-deposit_type,feature,soort waarborg,ja,ja,Non Refund is uitgesloten (99.4 % geannuleerd: datafout),behouden,
-customer_type,feature,soort klant,ja,ja (bv. Transient wordt Transient-Party),zie booking_changes,behouden met beperking,"zonder customer_type, aantoonbaar slechter: MAE +0,32 [+0,07; +0,56] (features.csv)"
-agent,feature,id van het reisbureau,ja,nee,toegekend bij het boeken; wel een omweg naar het land (notebook sectie 9),behouden met beperking,
-arrival_date_year,alleen vuistregel,jaar van aankomst,ja,ja (datumwijziging),alleen voor het venster van de vuistregel,behouden (geen feature),
-arrival_date_day_of_month,alleen vuistregel,dag van aankomst,ja,ja (datumwijziging),alleen voor het venster van de vuistregel,behouden (geen feature),
-arrival_date_week_number,candidate,weeknummer van aankomst,ja,ja (datumwijziging),getest: MAE 4.77 tegenover 4.72 (experiments.csv),afgewezen op de validatie,"erbij: MAE +0,05 [−0,04; +0,15] (experiments.csv)"
-country,out,land van de gast,vermoedelijk niet,ja (vermoedelijk pas bij inchecken ingevuld),no-shows 63 % PRT tegenover 18 % bij uitgecheckt; agent 28: 100 % tegenover 7 % (README bevinding 1),uitgesloten: lek,
-company,out,id van het bedrijf,ja,nee,96.8 % leeg,uitgesloten: te dun,
-booking_changes,out,aantal wijzigingen,nee (telt ook wijzigingen na T),ja,geannuleerd 8.6 % tegenover 15.8 %: volgt de afloop,uitgesloten: lek,
-days_in_waiting_list,out,dagen op de wachtlijst,onzeker,ja,2.8 % > 0; tijdstip onbekend,uitgesloten: onzeker,
-assigned_room_type,out,toegewezen kamertype,nee (bij aankomst),ja,13.6 % verschilt van reserved,uitgesloten: lek,
-required_car_parking_spaces,out,parkeerplaatsen,nee (bij aankomst),ja,van 3 265 actieve boekingen met parkeerplaats annuleert er geen,uitgesloten: lek,
-total_of_special_requests,out,speciale wensen,nee (tot aankomst),ja,lekcontrole notebook sectie 5,uitgesloten: lek,
-reservation_status,label,final_status,nee,ja,het label zelf,label,
-reservation_status_date,label,datum van de eindstatus,nee,ja,bepaalt of een annulatie vóór of na T valt,label,
+lead_time,feature,days between booking and arrival,yes,no,fixed after booking; the export shows no second value,kept,
+stays_in_weekend_nights,feature,weekend nights of the stay,yes (booked),yes (change or earlier departure),20 % of the active bookings has booking_changes > 0; it does not say when,kept with a limitation,without length of stay: MAE +0.17 [-0.17; +0.57] (features.csv)
+stays_in_week_nights,feature,week nights of the stay,yes (booked),yes (change or earlier departure),see stays_in_weekend_nights,kept with a limitation,without length of stay: MAE +0.17 [-0.17; +0.57] (features.csv)
+adults,feature,number of adults,yes,yes (change),see booking_changes,kept with a limitation,removed together with the other S1 columns: MAE +0.12 [-0.25; +0.49] (features.csv)
+children,feature,number of children,yes,yes (change),see booking_changes,kept with a limitation,removed together with the other S1 columns: MAE +0.12 [-0.25; +0.49] (features.csv)
+babies,feature,number of babies,yes,yes (change),see booking_changes,kept with a limitation,removed together with the other S1 columns: MAE +0.12 [-0.25; +0.49] (features.csv)
+is_repeated_guest,feature,has been a guest before,yes,no,profile at booking,kept,
+previous_cancellations,feature,earlier cancellations of this customer,yes,yes (later bookings of the same customer),only counts bookings before this one; cannot be checked per date,kept with a limitation,without previous_*: MAE -0.18 [-0.53; +0.18] (features.csv)
+previous_bookings_not_canceled,feature,earlier bookings that were not cancelled,yes,yes,see previous_cancellations,kept with a limitation,without previous_*: MAE -0.18 [-0.53; +0.18] (features.csv)
+adr,feature,average price per night,yes (booked rate),possibly recalculated after the stay,notebook section 10: a cancellation keeps the booked rate; same distribution per hotel/segment/month; rounding does not change the AUC (0.696 against 0.695); without adr MAE 4.72 against 4.72 (experiments.csv; with 200 iterations it was 5.08 against 4.87),kept,without adr: MAE +0.00 [-0.13; +0.13] (features.csv)
+hotel,feature,City or Resort,yes,no,fixed,kept,
+arrival_date_month,feature,month of arrival,yes,yes (date change),see booking_changes,kept with a limitation,
+meal,feature,meal plan,yes,yes (change),see booking_changes,kept with a limitation,removed together with the other S1 columns: MAE +0.12 [-0.25; +0.49] (features.csv)
+market_segment,feature,market segment,yes,no,assigned at booking; but a detour to the country (AUC 0.70 to guess PRT; notebook section 9),kept with a limitation,
+distribution_channel,feature,sales channel,yes,no,assigned at booking,kept,
+reserved_room_type,feature,booked room type,yes,yes (change),see booking_changes,kept with a limitation,removed together with the other S1 columns: MAE +0.12 [-0.25; +0.49] (features.csv)
+deposit_type,feature,kind of deposit,yes,yes,Non Refund is excluded (99.4 % cancelled: data error),kept,
+customer_type,feature,kind of customer,yes,yes (e.g. Transient becomes Transient-Party),see booking_changes,kept with a limitation,"without customer_type, demonstrably worse: MAE +0.32 [+0.07; +0.56] (features.csv)"
+agent,feature,id of the travel agency,yes,no,assigned at booking; but a detour to the country (notebook section 9),kept with a limitation,
+arrival_date_year,rule of thumb only,year of arrival,yes,yes (date change),only for the window of the rule of thumb,kept (not a feature),
+arrival_date_day_of_month,rule of thumb only,day of arrival,yes,yes (date change),only for the window of the rule of thumb,kept (not a feature),
+arrival_date_week_number,candidate,week number of arrival,yes,yes (date change),tested: MAE 4.77 against 4.72 (experiments.csv),rejected on the validation,added: MAE +0.05 [−0.04; +0.15] (experiments.csv)
+country,out,country of the guest,probably not,yes (probably only filled in at check-in),no-shows 63 % PRT against 18 % for checked out; agent 28: 100 % against 7 % (docs/model.md finding 1),excluded: leak,
+company,out,id of the company,yes,no,96.8 % empty,excluded: too sparse,
+booking_changes,out,number of changes,no (also counts changes after T),yes,cancelled 8.6 % against 15.8 %: follows the outcome,excluded: leak,
+days_in_waiting_list,out,days on the waiting list,uncertain,yes,2.8 % > 0; moment unknown,excluded: uncertain,
+assigned_room_type,out,assigned room type,no (at arrival),yes,13.6 % differs from reserved,excluded: leak,
+required_car_parking_spaces,out,parking spaces,no (at arrival),yes,"of 3,265 active bookings with a parking space none cancels",excluded: leak,
+total_of_special_requests,out,special requests,no (until arrival),yes,leak check notebook section 5,excluded: leak,
+reservation_status,label,final_status,no,yes,the label itself,label,
+reservation_status_date,label,date of the final status,no,yes,decides whether a cancellation is before or after T,label,

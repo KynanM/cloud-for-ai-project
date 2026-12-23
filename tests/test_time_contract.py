@@ -1,7 +1,7 @@
-"""Het besliscontract en de verliesrekening, op boekingen die je met de hand narekent.
+"""The decision contract and the loss calculation, on bookings you can check by hand.
 
-Contract A (wat het model doet): beslismoment T = aankomst − 30 dagen, voor elke nacht.
-Contract B: T = die nacht − 30 dagen. Zie src/research/audit.py en docs/besliscontract.md.
+Contract A (what the model does): decision date T = arrival − 30 days, for every night.
+Contract B: T = that night − 30 days. See src/research/audit.py and docs/besliscontract.md.
 """
 
 import numpy as np
@@ -27,22 +27,22 @@ def booking(arrival, nights, lead_time, status="Check-Out", status_date=None):
     }
 
 
-def test_annulering_tussen_beide_beslismomenten_telt_alleen_in_a(cfg):
-    # Aankomst 1 maart, 40 nachten. T(aankomst) = 30 januari. Geannuleerd op 15 februari.
-    # Voor de nacht van 1 april is T(nacht) = 2 maart: dan was ze al geannuleerd.
+def test_cancellation_between_both_decision_dates_counts_only_in_a(cfg):
+    # Arrival 1 March, 40 nights. T(arrival) = 30 January. Cancelled on 15 February. For the night
+    # of 1 April, T(night) = 2 March: by then it was already cancelled.
     clean_df = pd.DataFrame(
         [booking("2017-03-01", 40, 100, status="Canceled", status_date="2017-02-15")]
     )
     bn = booking_nights(clean_df, cfg).set_index("night")
 
     assert bn["in_a"].all()
-    assert bool(bn.loc[pd.Timestamp("2017-03-01"), "in_b"])  # T = 30 januari: nog actief
+    assert bool(bn.loc[pd.Timestamp("2017-03-01"), "in_b"])  # T = 30 January: still active
     assert not bool(bn.loc[pd.Timestamp("2017-04-01"), "in_b"])
 
 
-def test_late_boeking_met_lang_verblijf_telt_alleen_in_b(cfg):
-    # 10 dagen vooraf geboekt, 40 nachten: niet actief 30 dagen vóór aankomst, wel 30 dagen
-    # vóór de nachten vanaf dag 20
+def test_late_booking_with_a_long_stay_counts_only_in_b(cfg):
+    # Booked 10 days ahead, 40 nights: not active 30 days before arrival, but active 30 days before
+    # the nights from day 20
     clean_df = pd.DataFrame([booking("2017-03-01", 40, 10)])
     bn = booking_nights(clean_df, cfg)
 
@@ -50,7 +50,7 @@ def test_late_boeking_met_lang_verblijf_telt_alleen_in_b(cfg):
     assert bn["in_b"].sum() == 40 - 20
 
 
-def test_contract_telt_de_verschillen(cfg):
+def test_contract_counts_the_differences(cfg):
     clean_df = pd.DataFrame(
         [
             booking("2017-03-01", 40, 100, status="Canceled", status_date="2017-02-15"),
@@ -62,8 +62,8 @@ def test_contract_telt_de_verschillen(cfg):
     assert c["alleen B: geboekt na T(aankomst), vóór T(nacht)"] == 20
 
 
-def test_verliezen_tellen_op_tot_perfect(cfg):
-    # Drie volle nachten: het maximum bindt, te voorzichtig, en te veel geadviseerd
+def test_losses_add_up_to_perfect(cfg):
+    # Three full nights: the maximum is reached, too careful, and too many advised
     n = pd.DataFrame(
         {
             "full": [True, True, True],
@@ -87,7 +87,7 @@ def test_verliezen_tellen_op_tot_perfect(cfg):
     assert v["through_walked"].tolist() == pytest.approx([0.0, 0.0, 600.0])
 
 
-def test_bootstrap_is_reproduceerbaar_en_omvat_het_gemiddelde():
+def test_bootstrap_is_reproducible_and_contains_the_mean():
     difference = pd.Series([1.0, -2.0, 3.0, 0.5, 4.0, -1.0])
     a, b = bootstrap(difference, seed=42), bootstrap(difference, seed=42)
     assert a == b

@@ -1,13 +1,13 @@
-"""De software-experimenten van fase 1, elk met een vooraf vastgelegde beslisregel.
+"""The software experiments, each with a decision rule fixed in advance.
 
-python -m benchmarks.software_experiments e1          # dubbele inference (taak 1.5)
-python -m benchmarks.software_experiments e9          # één-nachtaggregatie (taak 1.6)
-python -m benchmarks.software_experiments modus       # batch, online, model per verzoek (1.7)
-python -m benchmarks.software_experiments artefact    # compressie en threads (1.8)
-python -m benchmarks.software_experiments modellen    # de drie modellen (1.9)
+python -m benchmarks.software_experiments e1          # predicting twice
+python -m benchmarks.software_experiments e9          # aggregation for one night
+python -m benchmarks.software_experiments mode        # batch, online, model per request
+python -m benchmarks.software_experiments artifact    # compression and threads
+python -m benchmarks.software_experiments models      # the three models
 
-Beschrijving en beslisregel: configs/experiments/<naam>.yaml. Uitvoer: results/software/ en
-een MLflow-run per variant (src/serving/tracking.py).
+Description and decision rule: configs/experiments/<name>.yaml. Output: results/software/ and one
+MLflow run per variant (src/serving/tracking.py).
 """
 
 import os
@@ -17,7 +17,7 @@ from pathlib import Path
 import yaml
 
 PROJECT = Path(__file__).resolve().parent.parent
-# Windows-console: tabellen met é, ë en → zonder UnicodeEncodeError
+# Windows console: tables with é, ë and → without a UnicodeEncodeError
 sys.stdout.reconfigure(encoding="utf-8")
 os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 _BENCH = yaml.safe_load((PROJECT / "configs" / "benchmark.yaml").read_text(encoding="utf-8"))
@@ -59,7 +59,7 @@ OUT = PROJECT / "results" / "software"
 
 
 def times(function, warmup: int, measured: int) -> np.ndarray:
-    """Draai `function` om op te warmen, en meet daarna `measured` keer (ms)."""
+    """Run `function` to warm up, and then measure it `measured` times (ms)."""
     for _ in range(warmup):
         function()
     out = np.empty(measured)
@@ -71,7 +71,7 @@ def times(function, warmup: int, measured: int) -> np.ndarray:
 
 
 def stats(x: np.ndarray) -> dict:
-    """p50, p95 met interval en max van een reeks tijden."""
+    """p50, p95 with interval, and max of a series of times."""
     low, high = bootstrap_p95(x)
     return {
         "n": len(x),
@@ -84,7 +84,7 @@ def stats(x: np.ndarray) -> dict:
 
 
 def difference_p50(basis: np.ndarray, variant: np.ndarray, seed: int = 42) -> tuple[float, float]:
-    """95 %-bootstrapinterval van het verschil in mediaan (variant − basis), in ms."""
+    """95 % bootstrap interval of the difference in median (variant − base), in ms."""
     rng = np.random.default_rng(seed)
     b = basis[rng.integers(0, len(basis), size=(2000, len(basis)))]
     v = variant[rng.integers(0, len(variant), size=(2000, len(variant)))]
@@ -93,18 +93,18 @@ def difference_p50(basis: np.ndarray, variant: np.ndarray, seed: int = 42) -> tu
 
 
 def components(kind: str = "boosting"):
-    """Config, model en adviesinstellingen van het benchmarkmodel."""
+    """Config, model and advice settings of the benchmark model."""
     cfg = load_config(bench_config(kind))
     return cfg, load_model(cfg["model"]["path"]), load_advice(cfg["model"]["advice_path"])
 
 
 def read(workload_file: dict) -> tuple[pd.DataFrame, pd.Timestamp]:
-    """De boekingen en de adviesnacht van een workload."""
+    """The bookings and the advice night of a workload."""
     return pd.read_csv(PROJECT / workload_file["file"]), pd.Timestamp(workload_file["night"])
 
 
 def write(table: pd.DataFrame, name: str) -> Path:
-    """Schrijf een tabel naar results/software/ en toon ze."""
+    """Write a table to results/software/ and show it."""
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / name
     table.to_csv(path, index=False, float_format="%.4f")
@@ -116,17 +116,17 @@ def write(table: pd.DataFrame, name: str) -> Path:
 
 
 def old_path(df, model, settings, cfg, night):
-    """Wat src.predict.main() deed tot commit 7328dda: voorspellen, en in advise() opnieuw."""
+    """What src.predict.main() did until commit 7328dda: predict, and again in advise()."""
     df = validate(df, schema.INPUT_DATA)
     probabilities = predict_probabilities(
         model, df, cfg
-    )  # main() logde hiermee het gemiddelde en de som
+    )  # main() used this to log the mean and the sum
     del probabilities
     return advise(model, settings, df, cfg, night)
 
 
 def new_path(df, model, settings, cfg, night):
-    """De route van na E1: één keer voorspellen, dan het advies uit de kansen."""
+    """The route after E1: predict once, then the advice from the probabilities."""
     df = validate(df, schema.INPUT_DATA)
     probabilities = predict_probabilities(model, df, cfg)
     return advise_from_probabilities(probabilities, settings, df, cfg, night)
@@ -142,7 +142,7 @@ def e1() -> pd.DataFrame:
         df, night = read(workloads()[name])
         a = old_path(df, model, settings, cfg, night)
         b = new_path(df, model, settings, cfg, night)
-        pd.testing.assert_frame_equal(a, b)  # ML en business: identiek
+        pd.testing.assert_frame_equal(a, b)  # ML and business: identical
         old = times(partial(old_path, df, model, settings, cfg, night), h["warmup"], h["measured"])
         new = times(partial(new_path, df, model, settings, cfg, night), h["warmup"], h["measured"])
         low, high = difference_p50(old, new)
@@ -178,7 +178,7 @@ def e1() -> pd.DataFrame:
 
 
 def memory_peak_mb(function) -> float:
-    """De geheugenpiek van één aanroep van `function`, in MB (tracemalloc)."""
+    """The peak memory of one call of `function`, in MB (tracemalloc)."""
     tracemalloc.start()
     tracemalloc.reset_peak()
     function()
@@ -188,41 +188,43 @@ def memory_peak_mb(function) -> float:
 
 
 def copy_job(df, model, settings, cfg, night):
-    """Eén adviesjob op een kopie van de boekingen, met as_of volgens contract A."""
+    """One advice job on a copy of the bookings, with as_of following contract A."""
     as_of = night - pd.Timedelta(days=cfg["label"]["horizon_days"])
     return run_job(df.copy(), model, settings, cfg, night, as_of=as_of)
 
 
 def roll_out(df, probabilities, cfg, night):
-    """De aggregatie van vóór E9 (elk verblijf uitrollen), met de vorm van _one_night(), zodat
-    ze die in run_job() kan vervangen."""
+    """The aggregation from before E9 (write out every stay), in the form of _one_night(), so that
+    it can replace that function in run_job().
+    """
     return _all_nights(df, probabilities, cfg, begin=night, end=night)
 
 
 def core_with(route, job, h) -> np.ndarray:
-    """Meet `job` (een volledige run_job) met `route` als aggregatie.
+    """Measure `job` (a full run_job) with `route` as the aggregation.
 
-    run_job() telt via nachten.per_night(), dat voor één nacht nachten._one_night aanroept;
-    die naam wordt hier vervangen door een spion rond `route`. De teller bewijst dat elke run
-    echt over `route` liep. Vroeger patchte E9 een naam die run_job() niet meer gebruikte:
-    dan meten beide varianten stil dezelfde code.
+    run_job() counts through nights.per_night(), which calls nights._one_night for one night; that
+    name is replaced here by a spy around `route`. The counter proves that every run really went
+    through `route`. E9 used to patch a name that run_job() no longer used: then both variants
+    silently measure the same code.
     """
     spy = mock.Mock(wraps=route)
     with mock.patch.object(nights, "_one_night", spy):
         x = times(job, h["warmup"], h["measured"])
-    assert spy.call_count == h["warmup"] + h["measured"], "de aggregatie werd niet vervangen"
+    assert spy.call_count == h["warmup"] + h["measured"], "the aggregation was not replaced"
     return x
 
 
 def e9_workload(name: str, cfg: dict, model, settings: dict, h: dict) -> list[dict]:
-    """E9 op één workload: aggregatie en hele kern, met elk van de twee routes."""
+    """E9 on one workload: aggregation and whole core, with each of the two routes."""
     workload_file = workloads()[name]
     df, night = read(workload_file)
     probabilities = predict_probabilities(model, df, cfg)
     a = _all_nights(df, probabilities, cfg, begin=night, end=night)
     b = _one_night(df, probabilities, cfg, night)
     pd.testing.assert_frame_equal(a, b)
-    # De variantnamen blijven die van de meting in results/software/e9_aggregation.csv
+    # The names of the variants stay those of the measurement in
+    # results/software/e9_aggregation.csv
     variants = {
         "per_night (roll_out)": partial(roll_out, df, probabilities, cfg, night),
         "per_night_single": partial(_one_night, df, probabilities, cfg, night),
@@ -254,7 +256,7 @@ def e9_workload(name: str, cfg: dict, model, settings: dict, h: dict) -> list[di
 
 
 def e9_decision(table: pd.DataFrame) -> pd.DataFrame:
-    """Verschil met roll_out per workload, en het besluit volgens de beslisregel van E9."""
+    """Difference with roll_out per workload, and the decision by the rule of E9."""
     basis = table[table["variant"] == "per_night (roll_out)"].set_index("workload")
     alt = table[table["variant"] == "per_night_single"].set_index("workload")
     table["core_p95_delta_pct"] = table.apply(
@@ -279,7 +281,7 @@ def e9_decision(table: pd.DataFrame) -> pd.DataFrame:
 
 
 def e9() -> pd.DataFrame:
-    """E9: één nacht aggregeren zonder elk verblijf uit te rollen; scheelt dat tijd of geheugen?"""
+    """E9: aggregate one night without writing out every stay; does that save time or memory?"""
     exp = load_experiment("e9_aggregation")
     cfg, model, settings = components()
     h = exp["repetitions"]
@@ -304,27 +306,28 @@ def e9() -> pd.DataFrame:
     return table
 
 
-# ---------------------------------------------------------------------------------- modus
+# ---------------------------------------------------------------------------------- mode
 
 
 def mode_batch(df, model, settings, cfg, night):
-    """Batch: één adviesjob voor alle boekingen samen."""
+    """Batch: one advice job for all bookings together."""
     return copy_job(df, model, settings, cfg, night).advice
 
 
 def mode_online(df, model, settings, cfg, night, load: bool):
-    """Online: elk verzoek valideert en voorspelt één boeking, eventueel met het model opnieuw
-    geladen; daarna het advies uit alle kansen."""
+    """Online: every request validates and predicts one booking, possibly loading the model again;
+    then the advice from all probabilities.
+    """
     probabilities = np.empty(len(df))
     for i in range(len(df)):
-        row = validate(df.iloc[[i]], schema.INPUT_DATA)  # elk verzoek valideert zijn invoer
+        row = validate(df.iloc[[i]], schema.INPUT_DATA)  # every request validates its input
         m = load_model(cfg["model"]["path"]) if load else model
         probabilities[i] = predict_probabilities(m, row, cfg)[0]
     return advise_from_probabilities(probabilities, settings, df, cfg, night)
 
 
 def mode_row(variant: str, function, n: int, number: int) -> dict:
-    """Meet één werkwijze: p50, p95 en CPU per herhaling, tegen de SLO."""
+    """Measure one way of working: p50, p95 and CPU per repetition, against the SLO."""
     cpu0 = time.process_time()
     x = times(function, 1, n)
     cpu = (time.process_time() - cpu0) / (n + 1)
@@ -340,7 +343,7 @@ def mode_row(variant: str, function, n: int, number: int) -> dict:
 
 
 def mode() -> pd.DataFrame:
-    """Batch, online, of online met het model per verzoek laden (les 07 p. 7-8)?"""
+    """Batch, online, or online with loading the model per request (lesson 07 p. 7-8)?"""
     exp = load_experiment("mode")
     cfg, model, settings = components()
     df, night = read(workloads()["normal"])
@@ -349,7 +352,7 @@ def mode() -> pd.DataFrame:
     online = partial(mode_online, df, model, settings, cfg, night, False)
     online_load = partial(mode_online, df, model, settings, cfg, night, True)
     reference = batch()
-    pd.testing.assert_frame_equal(online(), reference)  # ML: k identiek
+    pd.testing.assert_frame_equal(online(), reference)  # ML: identical k
     variants = [
         ("batch: één aanroep", batch, h["batch"]),
         ("online: één aanroep per boeking", online, h["online"]),
@@ -371,7 +374,7 @@ def mode() -> pd.DataFrame:
     return table
 
 
-# ---------------------------------------------------------------------------------- artefact
+# ---------------------------------------------------------------------------------- artifact
 
 LOAD = (
     "import sys, time; t = time.perf_counter(); import joblib; m = joblib.load(r'{pad}');"
@@ -380,7 +383,9 @@ LOAD = (
 
 
 def compression_rows(model, df: pd.DataFrame, cfg: dict) -> list[dict]:
-    """Per compressieniveau: grootte en laadtijd in een vers proces, met identieke kansen."""
+    """Per compression level: size and loading time in a new process, with identical
+    probabilities.
+    """
     rows = []
     with tempfile.TemporaryDirectory() as tmp:
         for level in (0, 3, 9):
@@ -413,7 +418,9 @@ def compression_rows(model, df: pd.DataFrame, cfg: dict) -> list[dict]:
 
 
 def thread_row(threads: str) -> dict:
-    """De kern op de normale workload met zoveel rekenthreads (een aparte benchmarksessie)."""
+    """The core on the normal workload with this many compute threads (a separate benchmark
+    session).
+    """
     environment = {
         **os.environ,
         "OMP_NUM_THREADS": threads,
@@ -437,7 +444,7 @@ def thread_row(threads: str) -> dict:
 
 
 def artifact() -> pd.DataFrame:
-    """Taak 1.8: compressie van het modelbestand en het aantal rekenthreads."""
+    """Compression of the model file and the number of compute threads."""
     exp = load_experiment("artifact")
     cfg, model, settings = components()
     df, night = read(workloads()["normal"])
@@ -451,13 +458,13 @@ def artifact() -> pd.DataFrame:
     return table
 
 
-# ---------------------------------------------------------------------------------- modellen
+# ---------------------------------------------------------------------------------- models
 
 
 def models_session() -> pd.DataFrame:
-    """Meet kern en opdrachtregel voor de drie modellen in één nieuwe benchmarksessie.
+    """Measure core and command line for the three models in one new benchmark session.
 
-    Eén sessie per run: een afgebroken run mag niet meetellen met een nieuwe.
+    One session per run: an aborted run may not count together with a new one.
     """
     session = f"software_models_{time.strftime('%Y%m%dT%H%M%S')}"
     command = [sys.executable, "-m", "benchmarks.bench", "--targets", "core,cli"]
@@ -468,7 +475,7 @@ def models_session() -> pd.DataFrame:
 
 
 def models_row(kind: str, name: str, df, evaluation, summary) -> dict:
-    """Eén model: MAE en euro's (validatie), latency (kern, opdrachtregel), grootte, leertijd."""
+    """One model: MAE and euros (validation), latency (core, command line), size, training time."""
     cfg = load_config(bench_config(kind))
     X, y = features_and_label(splits(df, cfg)["retraining"], cfg)
     fit_times = []
@@ -502,7 +509,7 @@ def models_row(kind: str, name: str, df, evaluation, summary) -> dict:
 
 
 def models() -> pd.DataFrame:
-    """Taak 1.9 (les 06 p. 22, "is 1 % het waard?"): de drie modellen op ML én software."""
+    """Lesson 06 p. 22, "is 1 % worth it?": the three models on ML and software."""
     exp = load_experiment("software_models")
     basis = load_config()
     df = prepare(load_data(basis["data"]["path"]), basis)

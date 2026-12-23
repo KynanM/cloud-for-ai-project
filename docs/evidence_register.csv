@@ -1,67 +1,67 @@
 decision_point,claim,value,source,status
-data,boekingen in de export,119 390,results/audit/filter_waterfall.csv,uitgevoerd en reproduceerbaar
-data,actief op het beslismoment,50 824 (basiskans 14.3 %),results/audit/filter_waterfall.csv; logs/train.log,uitgevoerd en reproduceerbaar
-data,exacte kopieën,27 % van de rijen,notebook sectie 2,uitgevoerd en reproduceerbaar
-data,Non Refund geannuleerd en Portugees,99.4 % en 97 %,notebook sectie 3,uitgevoerd en reproduceerbaar
-data,parkeerplaats en annulaties,0 van 3 265,notebook sectie 5,uitgevoerd en reproduceerbaar
-contract,boeking-nachten alleen in A / alleen in B,0.8 % / 2.1 %,results/audit/contract.csv,uitgevoerd en reproduceerbaar
-contract,verschil echt per nacht A tegenover B,1.55 (validatie) / 1.02 (test),results/audit/contract_night.csv,uitgevoerd en reproduceerbaar
-periodegrenzen,weggelaten nachten,16 van 180 (validatie) / 11 van 306 (test),results/audit/coverage.csv,uitgevoerd en reproduceerbaar
-split,AUC logreg willekeurig tegenover in de tijd,0.756 / 0.627,results/audit/split.csv,uitgevoerd en reproduceerbaar
-split,embargo,training tot 30-11-2016; hertraining tot 28-02-2017,src/train.py limits(); tests/test_split.py,uitgevoerd en reproduceerbaar
-features,land: MAE en AUC zonder / met,4.72 / 4.58; 0.695 / 0.777,results/audit/model_comparison.csv,uitgevoerd en reproduceerbaar
-features,land als lek: PRT bij no-show / uitgecheckt,63 % / 18 %,notebook sectie 6,uitgevoerd en reproduceerbaar
-features,adr met / zonder,MAE 4.72 / 4.72,results/audit/experiments.csv,uitgevoerd en reproduceerbaar
-features,weeknummer,MAE 4.77 tegenover 4.72,results/audit/experiments.csv,uitgevoerd en reproduceerbaar
-imputatie,numerieke lege waarden in actieve boekingen,0,docs/justification.md sectie 6,niet uitgevoerd (afgewezen op theorie)
-baseline,vuistregel alle historiek / 12 maanden,MAE 6.36 / 6.65,results/audit/experiments.csv,uitgevoerd en reproduceerbaar
-model,MAE validation rule of thumb / logreg / boosting,6.36 / 5.77 / 4.72,results/evaluation.csv; results/audit/model_comparison.csv,uitgevoerd en reproduceerbaar
-model,MAE test rule of thumb / logreg / boosting,6.87 / 5.35 / 5.11,results/evaluation.csv,uitgevoerd en reproduceerbaar
-model,AUC validatie / test boosting,0.695 / 0.647,results/audit/model_comparison.csv; logs/train.log,uitgevoerd en reproduceerbaar
-hyperparameters,200 / 100 iteraties,MAE 4.87 / 4.72; interval +0.002 tot +0.31,results/audit/experiments.csv,uitgevoerd en reproduceerbaar
-weighting,class_weight balanced,MAE 27.0; voorspeld/echt 2.73,results/audit/experiments.csv,uitgevoerd en reproduceerbaar
-training_window,laatste 12 maanden,MAE 5.04,results/audit/experiments.csv,uitgevoerd en reproduceerbaar
-dispersion,te veel huidig / factor 1 (maart; zonder maximum),19 % / 36 %,results/audit/dispersion.csv,uitgevoerd en reproduceerbaar
-threshold,beste kandidaat tegenover 0.80 (zonder maximum),0.725: +13.9 € (−34.9 tot +56.6),results/audit/threshold.csv,uitgevoerd en reproduceerbaar
-threshold,winstcurve boosting op de validatie: hoogste punt tegenover 0.80,0.725: 494 € tegenover 480 €,results/profit_curve.csv; results/audit/threshold.csv,uitgevoerd en reproduceerbaar
-business,€ per volle nacht test vuistregel / boosting (zonder maximum),540 / 715,results/evaluation.csv,uitgevoerd en reproduceerbaar
-business,verlies door het oude maximum van 5 % (test),570 € van 1 232 € (zonder maximum: 0),results/audit/loss.csv,uitgevoerd en reproduceerbaar
-business,maximum 7.5 % (test),705 €; 0.36 doorverwezen,results/audit/maximum.csv,uitgevoerd en reproduceerbaar
-business,robuustheid r en w (test),307 tot 1 122 €; altijd beter dan k = 0,results/audit/robustness.csv,uitgevoerd en reproduceerbaar
-business,proxy tegenover fysieke rekening,exact bij geboekt = capaciteit,tests/test_businessrekening.py,uitgevoerd en reproduceerbaar
-capacity,City / Resort,226 / 184,logs/evaluate.log; models/advice.json,uitgevoerd en reproduceerbaar
-foutenanalyse,voorspeld/echt januari / maart / juni,0.68 / 1.22 / 1.21,results/audit/segment_booking.csv,uitgevoerd en reproduceerbaar
-foutenanalyse,bias City januari / juni,−8.3 / +6.4,results/audit/segment_night.csv,uitgevoerd en reproduceerbaar
-software,leren / voorspellen boosting,0.3 s / 5 ms per 1 000 boekingen,results/audit/model_comparison.csv,uitgevoerd en reproduceerbaar
-business,€ per volle nacht zonder maximum vuistregel / boosting (validatie),328 / 480,results/audit/without_brake.csv,uitgevoerd en reproduceerbaar
-business,€ per volle nacht zonder maximum vuistregel / boosting (test),540 / 715,results/audit/without_brake.csv,uitgevoerd en reproduceerbaar
-business,overschrijding zonder maximum vuistregel / boosting (test),31 % / 16 %,results/audit/without_brake.csv,uitgevoerd en reproduceerbaar
-threshold,risicogrens zonder maximum,onder 0.70 meer dan 20 % te veel,results/audit/threshold.csv,uitgevoerd en reproduceerbaar
-business,maximum weggehaald,max_share: null; 0.54 doorverwezen per volle nacht (test),configs/default.yaml; results/audit/maximum.csv,uitgevoerd en reproduceerbaar
-periodegrenzen,MAE validatie alle nachten tegenover volledige (vuistregel / logreg / boosting),6.09 → 6.36 / 5.78 → 5.77 / 4.66 → 4.72,results/audit/coverage_effect.csv,uitgevoerd en reproduceerbaar
-retraining,MAE validatie vast model / elke maand hertrainen,4.72 / 5.04; verschil +0.32 (interval +0.09 tot +0.59),results/audit/retraining.csv,uitgevoerd en reproduceerbaar
-retraining,bias City februari / maart vast tegenover elke maand,−3.5 → −0.6 / +1.6 → +3.7,results/audit/retraining_month.csv,uitgevoerd en reproduceerbaar
-retraining,MAE test vast / elke maand (alleen gerapporteerd),5.11 / 5.08 (interval −0.08 tot +0.03),results/audit/retraining.csv,uitgevoerd en reproduceerbaar
-reproduceerbaarheid,logreg with country MAE test bij tol 1e-4 op twee machines,5.135 / 5.113; met tol 1e-6: 5.116,configs/default.yaml (model.logreg.tol); results/evaluation.csv,uitgevoerd en reproduceerbaar
-veiligheid,te veel per hotel boosting validatie City / Resort,5.9 % / 16.5 %,results/evaluation.csv,uitgevoerd en reproduceerbaar
-veiligheid,te veel per hotel boosting test City / Resort,22.2 % / 9.6 %,results/evaluation.csv,uitgevoerd en reproduceerbaar
-software,leertijd (mediaan van 10) vuistregel / logreg / boosting,0.01 / 1.40 / 0.81 s,results/software/software_models.csv,uitgevoerd en reproduceerbaar
-software,kern p95 per model (200 runs) vuistregel / logreg / boosting,66 / 68 / 75 ms,results/software/software_models.csv,uitgevoerd en reproduceerbaar
-rolling origin,MAE gemiddeld over 4 kwartalen vuistregel / logreg / boosting,8.43 / 7.25 / 7.10,results/audit/rolling_origin.csv,uitgevoerd en reproduceerbaar
-rolling origin,logreg − boosting per nacht (blokken 7 dagen),+0.14 [−0.31; +0.58],results/audit/rolling_origin.csv,uitgevoerd en reproduceerbaar
-bootstrap,200 tegenover 100 iteraties met blokken van 7 dagen,+0.15 [−0.12; +0.41],results/audit/bootstrap_sensitivity.csv,uitgevoerd en reproduceerbaar
-risk,boosting Resort maart 2017 te veel (validatie),39 % [13; 65],results/audit/risk_per_group.csv,uitgevoerd en reproduceerbaar
-risk,zekerheid per hotel: hoogste hotel x maand / doorverwezen,23 % / 0.07,results/audit/confidence_per_hotel.csv,uitgevoerd en reproduceerbaar
-complexity,hoogste p95 van de kern over 9 treden,138 ms,results/audit/complexity.csv,uitgevoerd en reproduceerbaar
-split,AUC willekeurig met kopieën samen logreg / boosting,0.735 / 0.759,results/audit/split_duplicates.csv,uitgevoerd en reproduceerbaar
-contract,MAE boosting tegen label A / B,4.72 / 5.18,results/audit/contract_mae.csv,uitgevoerd en reproduceerbaar
-business,scenario's waarin boosting >= vuistregel (validatie),49 % van 108,results/audit/business_scenario_summary.json,uitgevoerd en reproduceerbaar
-business,netto per maand pessimistisch / basis / optimistisch (raming),-3985 / 2923 / 9523 €,results/business/roi.csv,uitgevoerd en reproduceerbaar
-business,Spearman MAE en € per volle nacht,-0.72 (p < 0.001; n = 38),results/audit/metric_relation.csv,uitgevoerd en reproduceerbaar
-replay,testnachten via de API / p95,153 nachten / 127 ms,results/business/replay.csv,uitgevoerd en reproduceerbaar
-deployment,container 1 vCPU 1 GiB: p95 / koude start / piek,183 ms / 3.6 s / 152 MB,results/serving/container.csv,uitgevoerd en reproduceerbaar
-deployment,image slank / een stage,670 / 2776 MB,results/serving/container.csv,uitgevoerd en reproduceerbaar
-deployment,kleinste infrastructuur binnen de grens,0.5 vCPU / 512 MB (p95 259 ms),results/serving/sizing.csv,uitgevoerd en reproduceerbaar
-deployment,throughput binnen de grens 1 / 2 / 4 containers,2 / 8 / 8 verzoeken per s,results/serving/load.csv,uitgevoerd en reproduceerbaar
-costs,lokaal per maand / Cloud Run bij 100x verkeer,0.04 € / 0.006 € (gratis tier 0),results/serving/costs.csv,uitgevoerd en reproduceerbaar
-monitoring,valse driftalarmen op testnachten / adr per verblijf gevangen,0 van 153 / 153 van 153,src/serving/monitoring.py,uitgevoerd en reproduceerbaar
+data,bookings in the export,"119,390",results/audit/filter_waterfall.csv,run and reproducible
+data,active on the decision date,"50,824 (base rate 14.3 %)",results/audit/filter_waterfall.csv; logs/train.log,run and reproducible
+data,exact copies,27 % of the rows,notebook section 2,run and reproducible
+data,Non Refund cancelled and Portuguese,99.4 % and 97 %,notebook section 3,run and reproducible
+data,parking space and cancellations,"0 of 3,265",notebook section 5,run and reproducible
+contract,booking nights only in A / only in B,0.8 % / 2.1 %,results/audit/contract.csv,run and reproducible
+contract,real difference per night A against B,1.55 (validation) / 1.02 (test),results/audit/contract_night.csv,run and reproducible
+period_edges,dropped nights,16 of 180 (validation) / 11 of 306 (test),results/audit/coverage.csv,run and reproducible
+split,AUC logreg random against in time,0.756 / 0.627,results/audit/split.csv,run and reproducible
+split,embargo,training until 2016-11-30; retraining until 2017-02-28,src/train.py limits(); tests/test_split.py,run and reproducible
+features,country: MAE and AUC without / with,4.72 / 4.58; 0.695 / 0.777,results/audit/model_comparison.csv,run and reproducible
+features,country as a leak: PRT for no-show / checked out,63 % / 18 %,notebook section 6,run and reproducible
+features,adr with / without,MAE 4.72 / 4.72,results/audit/experiments.csv,run and reproducible
+features,week number,MAE 4.77 against 4.72,results/audit/experiments.csv,run and reproducible
+imputation,empty numeric values in active bookings,0,docs/justification.md sectie 6,not run (rejected on theory)
+baseline,rule of thumb all history / 12 months,MAE 6.36 / 6.65,results/audit/experiments.csv,run and reproducible
+model,MAE validation rule of thumb / logreg / boosting,6.36 / 5.77 / 4.72,results/evaluation.csv; results/audit/model_comparison.csv,run and reproducible
+model,MAE test rule of thumb / logreg / boosting,6.87 / 5.35 / 5.11,results/evaluation.csv,run and reproducible
+model,AUC validation / test boosting,0.695 / 0.647,results/audit/model_comparison.csv; logs/train.log,run and reproducible
+hyperparameters,200 / 100 iterations,MAE 4.87 / 4.72; interval +0.002 to +0.31,results/audit/experiments.csv,run and reproducible
+weighting,class_weight balanced,MAE 27.0; predicted/real 2.73,results/audit/experiments.csv,run and reproducible
+training_window,last 12 months,MAE 5.04,results/audit/experiments.csv,run and reproducible
+dispersion,too many current / factor 1 (March; without maximum),19 % / 36 %,results/audit/dispersion.csv,run and reproducible
+threshold,best candidate against 0.80 (without maximum),0.725: +13.9 € (−34.9 to +56.6),results/audit/threshold.csv,run and reproducible
+threshold,profit curve boosting on the validation: highest point against 0.80,0.725: 494 € against 480 €,results/profit_curve.csv; results/audit/threshold.csv,run and reproducible
+business,€ per full night test rule of thumb / boosting (without maximum),540 / 715,results/evaluation.csv,run and reproducible
+business,loss through the old maximum of 5 % (test),"570 € of 1,232 € (without maximum: 0)",results/audit/loss.csv,run and reproducible
+business,maximum 7.5 % (test),705 €; 0.36 moved,results/audit/maximum.csv,run and reproducible
+business,robustness r and w (test),"307 to 1,122 €; always better than k = 0",results/audit/robustness.csv,run and reproducible
+business,proxy against physical calculation,exact if booked = capacity,tests/test_businessrekening.py,run and reproducible
+capacity,City / Resort,226 / 184,logs/evaluate.log; models/advice.json,run and reproducible
+error_analysis,predicted/real January / March / June,0.68 / 1.22 / 1.21,results/audit/segment_booking.csv,run and reproducible
+error_analysis,bias City January / June,−8.3 / +6.4,results/audit/segment_night.csv,run and reproducible
+software,training / predicting boosting,"0.3 s / 5 ms per 1,000 bookings",results/audit/model_comparison.csv,run and reproducible
+business,€ per full night without maximum rule of thumb / boosting (validation),328 / 480,results/audit/without_brake.csv,run and reproducible
+business,€ per full night without maximum rule of thumb / boosting (test),540 / 715,results/audit/without_brake.csv,run and reproducible
+business,too many without maximum rule of thumb / boosting (test),31 % / 16 %,results/audit/without_brake.csv,run and reproducible
+threshold,risk limit without maximum,below 0.70 more than 20 % too many,results/audit/threshold.csv,run and reproducible
+business,maximum removed,max_share: null; 0.54 moved per full night (test),configs/default.yaml; results/audit/maximum.csv,run and reproducible
+period_edges,MAE validation all nights against complete ones (rule of thumb / logreg / boosting),6.09 → 6.36 / 5.78 → 5.77 / 4.66 → 4.72,results/audit/coverage_effect.csv,run and reproducible
+retraining,MAE validation fixed model / retraining every month,4.72 / 5.04; difference +0.32 (interval +0.09 to +0.59),results/audit/retraining.csv,run and reproducible
+retraining,bias City February / March fixed against every month,−3.5 → −0.6 / +1.6 → +3.7,results/audit/retraining_month.csv,run and reproducible
+retraining,MAE test fixed / every month (only reported),5.11 / 5.08 (interval −0.08 to +0.03),results/audit/retraining.csv,run and reproducible
+reproducibility,logreg with country MAE test with tol 1e-4 on two machines,5.135 / 5.113; with tol 1e-6: 5.116,configs/default.yaml (model.logreg.tol); results/evaluation.csv,run and reproducible
+safety,too many per hotel boosting validation City / Resort,5.9 % / 16.5 %,results/evaluation.csv,run and reproducible
+safety,too many per hotel boosting test City / Resort,22.2 % / 9.6 %,results/evaluation.csv,run and reproducible
+software,training time (median of 10) rule of thumb / logreg / boosting,0.01 / 1.40 / 0.81 s,results/software/software_models.csv,run and reproducible
+software,core p95 per model (200 runs) rule of thumb / logreg / boosting,66 / 68 / 75 ms,results/software/software_models.csv,run and reproducible
+rolling origin,MAE mean over 4 quarters rule of thumb / logreg / boosting,8.43 / 7.25 / 7.10,results/audit/rolling_origin.csv,run and reproducible
+rolling origin,logreg − boosting per night (blocks of 7 days),+0.14 [−0.31; +0.58],results/audit/rolling_origin.csv,run and reproducible
+bootstrap,200 against 100 iterations with blocks of 7 days,+0.15 [−0.12; +0.41],results/audit/bootstrap_sensitivity.csv,run and reproducible
+risk,boosting Resort March 2017 too many (validation),39 % [13; 65],results/audit/risk_per_group.csv,run and reproducible
+risk,certainty per hotel: highest hotel x month / guests moved,23 % / 0.07,results/audit/confidence_per_hotel.csv,run and reproducible
+complexity,highest p95 of the core over 9 steps,138 ms,results/audit/complexity.csv,run and reproducible
+split,AUC random with copies together logreg / boosting,0.735 / 0.759,results/audit/split_duplicates.csv,run and reproducible
+contract,MAE boosting against label A / B,4.72 / 5.18,results/audit/contract_mae.csv,run and reproducible
+business,scenarios in which boosting >= rule of thumb (validation),49 % of 108,results/audit/business_scenario_summary.json,run and reproducible
+business,net per month pessimistic / base / optimistic (estimate),-3985 / 2923 / 9523 €,results/business/roi.csv,run and reproducible
+business,Spearman MAE and € per full night,-0.72 (p < 0.001; n = 38),results/audit/metric_relation.csv,run and reproducible
+replay,test nights through the API / p95,153 nights / 127 ms,results/business/replay.csv,run and reproducible
+deployment,container 1 vCPU 1 GiB: p95 / cold start / peak,183 ms / 3.6 s / 152 MB,results/serving/container.csv,run and reproducible
+deployment,image slim / one stage,670 / 2776 MB,results/serving/container.csv,run and reproducible
+deployment,smallest infrastructure within the limit,"0.5 vCPU / 512 MB (p95 259 ms)",results/serving/sizing.csv,run and reproducible
+deployment,throughput within the limit 1 / 2 / 4 containers,2 / 8 / 8 requests per s,results/serving/load.csv,run and reproducible
+costs,local per month / Cloud Run with 100x traffic,0.04 € / 0.006 € (free tier 0),results/serving/costs.csv,run and reproducible
+monitoring,false drift alarms on test nights / adr per stay caught,0 of 153 / 153 of 153,src/serving/monitoring.py,run and reproducible

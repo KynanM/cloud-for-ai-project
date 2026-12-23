@@ -1,7 +1,7 @@
-"""De kern van een adviesjob (src.predict.run_job): gedeeld door de opdrachtregel en de API.
+"""The core of an advice job (src.predict.run_job): shared by the command line and the API.
 
-Getest op vorm en invarianten: elke fase gemeten, één keer voorspellen, zelfde advies als
-`advise()`, een advies dat het schema haalt, en een nette fout bij ongeldige invoer.
+Tested on form and invariants: every phase measured, predicting once, the same advice as `advise()`,
+an advice that passes the schema, and a clean error on invalid input.
 """
 
 import json
@@ -33,14 +33,14 @@ PHASES = {"schema", "scope", "predict", "aggregate", "advice", "validate_advice"
 @pytest.fixture(scope="module")
 def components(cfg):
     if not cfg["model"]["path"].exists():
-        pytest.skip("geen getraind model in models/: eerst python -m src.train")
+        pytest.skip("no trained model in models/: run python -m src.train first")
     model = load_model(cfg["model"]["path"])
     settings = load_advice(cfg["model"]["advice_path"])
     new = load_data(cfg["data"]["example"], validate_with=None)
     return model, settings, new
 
 
-def test_elke_fase_wordt_gemeten(components, cfg):
+def test_every_phase_is_measured(components, cfg):
     model, settings, new = components
     timing = Timing()
     job = run_job(new, model, settings, cfg, NIGHT, timing)
@@ -55,7 +55,7 @@ def test_elke_fase_wordt_gemeten(components, cfg):
     schema.ADVICE.validate(table)
 
 
-def test_zelfde_advies_als_adviseer(components, cfg):
+def test_same_advice_as_advise(components, cfg):
     model, settings, new = components
     table = run_job(new, model, settings, cfg, NIGHT).advice
 
@@ -68,8 +68,8 @@ def test_zelfde_advies_als_adviseer(components, cfg):
     )
 
 
-def test_een_job_voorspelt_precies_een_keer(components, cfg, monkeypatch):
-    # Taak 1.5 (E1): vroeger voorspelde de opdrachtregel twee keer dezelfde kansen
+def test_a_job_predicts_exactly_once(components, cfg, monkeypatch):
+    # E1: the command line used to predict the same probabilities twice
     model, settings, new = components
     original = Pipeline.predict_proba
     calls = []
@@ -84,7 +84,7 @@ def test_een_job_voorspelt_precies_een_keer(components, cfg, monkeypatch):
     assert calls == [len(new)]
 
 
-def test_ongeldige_invoer_geeft_een_nette_fout(components, cfg):
+def test_invalid_input_gives_a_clean_error(components, cfg):
     model, settings, new = components
     broken = new.copy()
     broken.loc[0, "hotel"] = "Motel"
@@ -99,9 +99,9 @@ def test_ongeldige_invoer_geeft_een_nette_fout(components, cfg):
 
 
 @pytest.mark.slow
-def test_opdrachtregel_schrijft_advies_en_metingen(tmp_path, cfg):
+def test_command_line_writes_advice_and_measurements(tmp_path, cfg):
     if not cfg["model"]["path"].exists():
-        pytest.skip("geen getraind model in models/")
+        pytest.skip("no trained model in models/")
     output, timings = tmp_path / "advice.csv", tmp_path / "metrics.json"
     run = subprocess.run(
         [
@@ -128,9 +128,9 @@ def test_opdrachtregel_schrijft_advies_en_metingen(tmp_path, cfg):
     assert result["night"] == "2017-08-15"
 
 
-def test_de_aggregatie_loopt_via_de_route_voor_een_nacht(components, cfg, monkeypatch):
-    # E9 (benchmarks/software_experiments.py) vervangt precies nachten._one_night om de oude
-    # route te meten. Neemt run_job() een andere route, dan meet E9 stil twee keer hetzelfde.
+def test_the_aggregation_takes_the_route_for_one_night(components, cfg, monkeypatch):
+    # E9 (benchmarks/software_experiments.py) replaces exactly nights._one_night to measure the old
+    # route. If run_job() takes another route, E9 silently measures the same thing twice.
     model, settings, new = components
     spy = mock.Mock(wraps=nights._one_night)
     monkeypatch.setattr(nights, "_one_night", spy)
@@ -144,14 +144,14 @@ def test_de_aggregatie_loopt_via_de_route_voor_een_nacht(components, cfg, monkey
 @pytest.mark.parametrize(
     "make_broken",
     [
-        pytest.param(lambda d: d.drop(columns=["market_segment"]), id="kolom ontbreekt"),
-        pytest.param(lambda d: d.assign(arrival_date_month="Febtember"), id="maand bestaat niet"),
+        pytest.param(lambda d: d.drop(columns=["market_segment"]), id="missing column"),
+        pytest.param(lambda d: d.assign(arrival_date_month="Febtember"), id="month does not exist"),
     ],
 )
-def test_opdrachtregel_geeft_een_nette_schemafout(tmp_path, cfg, make_broken):
-    # Het schema komt eerst: geen KeyError of datumfout uit een latere stap, geen stacktrace
+def test_command_line_gives_a_clean_schema_error(tmp_path, cfg, make_broken):
+    # The schema comes first: no KeyError or date error from a later step, no stack trace
     if not cfg["model"]["path"].exists():
-        pytest.skip("geen getraind model in models/")
+        pytest.skip("no trained model in models/")
     path = tmp_path / "broken.csv"
     make_broken(pd.read_csv(PROJECT / "data" / "new_bookings.csv")).to_csv(path, index=False)
 

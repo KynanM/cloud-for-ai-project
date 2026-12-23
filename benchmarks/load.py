@@ -1,14 +1,14 @@
-"""Loadtest van de API (taak 5.5): wat gebeurt er als het druk wordt, en wat breekt eerst?
+"""Load test of the API: what happens when it gets busy, and what breaks first?
 
 python -m benchmarks.load --url http://127.0.0.1:8000 --variant "B api x1"
 
-Een eigen open-model-generator met asyncio en httpx [eigen aanvulling: zelfde idee als k6
-`ramping-arrival-rate`, zonder extra programma]: verzoeken vertrekken op een vast ritme, ook als de
-vorige nog niet terug zijn. Zo groeit de wachtrij als de service het niet bijhoudt, en zie je de
-latency oplopen. Per trap (verzoeken per seconde): p50, p95, foutrate, gehaalde throughput.
-Dezelfde drempels als k6: p95 < 1 000 ms en foutrate < 1 %.
+My own open-model generator with asyncio and httpx [my own addition: the same idea as k6
+`ramping-arrival-rate`, without an extra program]: requests leave at a fixed rate, also if the
+previous ones are not back yet. The queue then grows if the service cannot keep up, and you see the
+latency rise. Per step (requests per second): p50, p95, error rate, throughput reached.
+The same thresholds as k6: p95 < 1,000 ms and error rate < 1 %.
 
-Schrijft results/serving/load.csv (aangevuld per variant).
+Writes results/serving/load.csv (added to per variant).
 """
 
 import argparse
@@ -28,7 +28,7 @@ BENCH = yaml.safe_load((PROJECT / "configs" / "benchmark.yaml").read_text(encodi
 
 
 def body() -> bytes:
-    """Het verzoek van de normale workload, als bytes."""
+    """The request of the normal workload, as bytes."""
     from benchmarks.bench import request, workloads
 
     workload_file = workloads()["normal"]
@@ -37,13 +37,13 @@ def body() -> bytes:
 
 
 async def step(url: str, content: bytes, rps: float, duration_s: float, timeout: float) -> dict:
-    """Stuur `rps` verzoeken per seconde gedurende `duration_s`, en geef tijden en statussen."""
+    """Send `rps` requests per second during `duration_s`, and return times and statuses."""
     import httpx
 
     results: list[tuple[float, int]] = []
 
     async def one(client):
-        """Eén verzoek: latency en status naar de resultaten (status 0 bij een HTTP-fout)."""
+        """One request: latency and status to the results (status 0 on an HTTP error)."""
         start = time.perf_counter()
         try:
             r = await client.post(
@@ -85,12 +85,12 @@ async def step(url: str, content: bytes, rps: float, duration_s: float, timeout:
 
 
 def main(argv: list[str]) -> None:
-    """python -m benchmarks.load: een loadtest in trappen tegen POST /advice."""
-    parser = argparse.ArgumentParser(description="Loadtest van POST /advice.")
+    """python -m benchmarks.load: a load test in steps on POST /advice."""
+    parser = argparse.ArgumentParser(description="Load test of POST /advice.")
     parser.add_argument("--url", default="http://127.0.0.1:8000")
     parser.add_argument("--variant", required=True)
     parser.add_argument("--steps", default="1,2,5,10,20,40")
-    parser.add_argument("--duration", type=float, default=20.0, help="seconden per trap")
+    parser.add_argument("--duration", type=float, default=20.0, help="seconds per step")
     parser.add_argument("--timeout", type=float, default=30.0)
     args = parser.parse_args(argv)
     content = body()
@@ -101,7 +101,7 @@ def main(argv: list[str]) -> None:
         rows.append(row)
         sys.stdout.write(json.dumps(row) + "\n")
         sys.stdout.flush()
-        if row["error_rate"] > 0.5:  # verder opdrijven heeft geen zin meer
+        if row["error_rate"] > 0.5:  # there is no point in going higher
             break
     table = pd.DataFrame(rows)
     OUT.parent.mkdir(parents=True, exist_ok=True)

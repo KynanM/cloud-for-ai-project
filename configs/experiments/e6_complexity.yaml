@@ -1,23 +1,23 @@
-# Taak 3.7 (E6), les 06 p. 23. Vastgelegd vóór de meting.
+# E6, lesson 06 p. 23. Recorded before the measurement.
 hypothesis: >
-  Complexere modellen verlagen de MAE tot een punt; de latencygrens van 1 000 ms bindt pas bij
-  veel complexere modellen dan het huidige. De MAE optimaliseer je, de latency is de grens.
-baseline: "trede 4: boosting zoals in de config"
+  More complex models lower the MAE up to a point; the latency limit of 1,000 ms is only reached by
+  much more complex models than the current one. You optimise the MAE, the latency is the limit.
+baseline: "step 4: boosting as in the config"
 alternatives:
-  - "0 vuistregel"
+  - "0 rule of thumb"
   - "1 logreg"
-  - "2 boosting 50 iteraties, 7 bladeren"
-  - "3 boosting 100 iteraties, 7 bladeren, minstens 300 per blad"
-  - "5 boosting 200 iteraties"
-  - "6 boosting 400 iteraties, leersnelheid 0,025, 31 bladeren"
-  - "7 boosting 1000 iteraties, leersnelheid 0,01, 63 bladeren, minstens 20 per blad"
-  - "8 random forest, 300 bomen"
+  - "2 boosting 50 iterations, 7 leaves"
+  - "3 boosting 100 iterations, 7 leaves, at least 300 per leaf"
+  - "5 boosting 200 iterations"
+  - "6 boosting 400 iterations, learning rate 0.025, 31 leaves"
+  - "7 boosting 1000 iterations, learning rate 0.01, 63 leaves, at least 20 per leaf"
+  - "8 random forest, 300 trees"
 metrics:
-  ml: "MAE, bias, AUC, Brier, te veel per hotel (validatie)"
-  software: "p50/p95 van de kern op de normale workload (5 opwarm, 50 gemeten), modelgrootte, leertijd"
-  business: "€ per volle nacht (validatie)"
+  ml: "MAE, bias, AUC, Brier, too many per hotel (validation)"
+  software: "p50/p95 of the core on the normal workload (5 warm-up, 50 measured), model size, training time"
+  business: "€ per full night (validation)"
 decision_rule: >
-  Kies de trede met de laagste MAE waarvan de p95 van de kern ≤ 1 000 ms en te veel per hotel ≤ 20 %.
-  Een andere trede vervangt de huidige alleen als het 90 %-interval van het verschil in absolute fout
-  per nacht (blokbootstrap, 7 dagen) volledig onder 0 ligt. Bindt geen enkele trede de latencygrens,
-  dan wordt dat zo gerapporteerd.
+  Choose the step with the lowest MAE for which the p95 of the core is ≤ 1,000 ms and too many per hotel
+  ≤ 20 %. Another step only replaces the current one if the 90 % interval of the difference in absolute
+  error per night (block bootstrap, 7 days) is completely below 0. If no step reaches the latency limit,
+  that is reported.

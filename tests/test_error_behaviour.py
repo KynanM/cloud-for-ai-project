@@ -1,22 +1,22 @@
-"""Foutgedrag via de API (taak 2.4): elk geval uit benchmarks/bench_error_behaviour.py.
+"""Error behaviour through the API: every case from benchmarks/bench_error_behaviour.py.
 
-De opdrachtregel draait in benchmarks/bench_error_behaviour.py (een proces per geval, te traag voor
-elke testrun); hier één CLI-geval van elke soort.
+The command line runs in benchmarks/bench_error_behaviour.py (one process per case, too slow for
+every test run); here one command line case of each kind.
 """
 
 import pytest
 
 from benchmarks.bench_error_behaviour import CASES, assess, bookings, via_api, via_cli
 
-# Elke test hier start de opdrachtregel per geval: buiten de snelle set (pytest -m "not slow")
-pytestmark = [pytest.mark.slow, pytest.mark.part3]  # deel 3: foutgedrag via de API
-pytest.importorskip("httpx")  # staat alleen in de dev-lock
+# Every test here starts the command line per case: outside the quick set (pytest -m "not slow")
+pytestmark = [pytest.mark.slow, pytest.mark.part3]  # part 3: error behaviour through the API
+pytest.importorskip("httpx")  # only in the dev lock
 
 
 @pytest.fixture(scope="module")
 def client(cfg):
     if not cfg["model"]["manifest_path"].exists():
-        pytest.skip("geen getraind model in models/: eerst python -m src.train")
+        pytest.skip("no trained model in models/: run python -m src.train first")
     from fastapi.testclient import TestClient
 
     from src.serving.api import app
@@ -40,7 +40,7 @@ def test_api(client, basis, case):
 @pytest.mark.parametrize("name", ["non_refund", "february_31", "as_of_error"])
 def test_cli(cfg, basis, tmp_path, name):
     if not cfg["model"]["manifest_path"].exists():
-        pytest.skip("geen getraind model in models/")
+        pytest.skip("no trained model in models/")
     case = next(g for g in CASES if g.name == name)
     outcome = via_cli(case, basis, tmp_path)
     assert assess(case, outcome), outcome

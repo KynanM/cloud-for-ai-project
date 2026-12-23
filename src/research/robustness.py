@@ -1,23 +1,22 @@
-"""Fase 3: hoe stevig zijn de conclusies? Risico per hotel, afhankelijke nachten, tijdsblokken.
+"""How solid are the conclusions? Risk per hotel, dependent nights, blocks of time.
 
-python -m src.research.robustness <taak>, met als taak:
+python -m src.research.robustness <task>, with as task:
 
-risico          te veel per hotel × maand, met intervallen: gepoold verbergt uitschieters
-bootstrap       blokbootstrap tegenover losse nachten: opeenvolgende nachten hangen samen
-rolling         rolling origin met embargo: houdt de modelkeuze stand over seizoenen?
-complexiteit    complexiteitsladder tegen de latencygrens: is een groter model het waard?
-weging          weging met en zonder herijking: helpt meer gewicht voor annulaties?
-features        conservatieve featureset: zonder elke kolom die mogelijk later ingevuld wordt
-kalibratie      ijking per bin, met aantallen en intervallen: kloppen de kansen zelf?
-claims          contract A/B en duplicaten in de split: de cijfers achter twee claims in de tekst
-alles           alle taken hierboven
+risk              too many per hotel × month, with intervals: an average hides outliers bootstrap
+block bootstrap against separate nights: consecutive nights are related rolling           rolling
+origin with an embargo: does the model choice hold over the seasons? complexity        complexity
+ladder against the latency limit: is a larger model worth it? weighting         weighting with and
+without recalibration: does more weight on cancellations help? features          conservative
+feature set: without each column that may be filled in later calibration       calibration per bin,
+with counts and intervals: are the probabilities right? claims            contract A/B and
+duplicates in the split: the figures behind two claims in the text confidence_hotel  a certainty per
+hotel instead of 0.80 for both everything        all tasks above
 
-Elk experiment heeft een vooraf vastgelegde beschrijving in configs/experiments/ en een
-MLflow-run per variant (src/serving/tracking.py). Uitvoer in results/audit/ en
-results/figures/.
+Every experiment has a description recorded in advance in configs/experiments/ and an MLflow run per
+variant (src/serving/tracking.py). Output in results/audit/ and results/figures/.
 
-Gekozen wordt op de validatie of op de rolling-origin-folds, nooit op de test. De test komt
-alleen voor in `risk` (diagnose, gemarkeerd) en daarvoor is `test_toegestaan` nodig.
+The choice is made on the validation or on the rolling origin folds, never on the test. The test
+only appears in `risk` (diagnosis, marked), and that needs `test_toegestaan` (test allowed).
 """
 
 import json
@@ -76,11 +75,11 @@ logger = logging.getLogger(__spec__.name if __name__ == "__main__" else __name__
 LEVEL = 0.90
 
 
-# --------------------------------------------------------------------------- statistiek
+# --------------------------------------------------------------------------- statistics
 
 
 def wilson(k: int, n: int, level: float = LEVEL) -> tuple[float, float]:
-    """Wilson-interval voor een aandeel. Neemt onafhankelijke nachten aan: optimistisch."""
+    """Wilson interval for a share. Assumes independent nights: optimistic."""
     if n == 0:
         return np.nan, np.nan
     ci = binomtest(int(k), int(n)).proportion_ci(confidence_level=level, method="wilson")
@@ -95,12 +94,12 @@ def block_bootstrap(
     repetitions: int = 2000,
     level: float = LEVEL,
 ) -> tuple[float, float]:
-    """Interval voor het gemiddelde van `value` per hotel-nacht, met blokken kalenderdagen.
+    """Interval for the mean of `value` per hotel night, with blocks of calendar days.
 
-    Circulaire moving-block bootstrap: trek blokken van `block_length` opeenvolgende datums, tot de
-    reeks even lang is als het origineel. Beide hotels van dezelfde datum blijven samen (gepaard).
-    Nachten die elkaar overlappen (lange verblijven, groepen, seizoen) blijven zo samen; losse
-    nachten trekken alsof ze onafhankelijk zijn, geeft een te smal interval.
+    Circular moving-block bootstrap: draw blocks of `block_length` consecutive dates until the
+    series is as long as the original. Both hotels of the same date stay together (paired). Nights
+    that overlap (long stays, groups, season) then stay together; drawing separate nights as if they
+    were independent gives an interval that is too narrow.
     """
     per_date = table.groupby("night")[value].agg(["sum", "count"]).sort_index()
     totals, number = per_date["sum"].to_numpy(), per_date["count"].to_numpy()
@@ -115,18 +114,18 @@ def block_bootstrap(
 
 
 def error_per_night(nights: pd.DataFrame) -> pd.Series:
-    """|verwacht − echt| per hotel-nacht: wat de blokbootstrap tussen twee varianten vergelijkt."""
+    """|expected − real| per hotel night: what the block bootstrap compares between two variants."""
     return nights.set_index(["hotel", "night"]).eval("abs(expected - actual)")
 
 
 def difference_table(a: pd.Series, b: pd.Series) -> pd.DataFrame:
-    """Per hotel-nacht: b − a, met de nacht als kolom (voor de blokbootstrap)."""
+    """Per hotel night: b − a, with the night as a column (for the block bootstrap)."""
     d = (b - a).dropna().rename("difference").reset_index()
     return d
 
 
 def write(table: pd.DataFrame, file: str) -> Path:
-    """Schrijf een tabel naar results/audit/ en toon ze in de log."""
+    """Write a table to results/audit/ and show it in the log."""
     cfg = load_config()
     path = cfg["results"] / "audit" / file
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -136,21 +135,25 @@ def write(table: pd.DataFrame, file: str) -> Path:
 
 
 def figure_path(name: str) -> Path:
-    """Het pad van een figuur in results/figures/; de map wordt gemaakt als ze er niet is."""
+    """The path of a figure in results/figures/; the folder is made if it does not exist."""
     path = load_config()["results"] / "figures" / name
     path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
 
 def on_validation(o: Setup, cfg: dict) -> dict:
-    """Leer op de training en meet op de validatie: de standaardrun van de experimenten hier."""
+    """Learn on the training and measure on the validation: the standard run of the experiments
+    here.
+    """
     return o.run(cfg, "validation", "training", "validation")
 
 
 def with_delta(
     table: pd.DataFrame, column: str, errors: dict, reference: str, seed: int
 ) -> pd.DataFrame:
-    """Per rij het verschil in MAE per nacht met `reference`, met een blokbootstrap van 7 dagen."""
+    """Per row the difference in MAE per night with `reference`, with a block bootstrap of
+    7 days.
+    """
     for i, row in table.iterrows():
         d = difference_table(errors[reference], errors[row[column]])
         table.loc[i, "delta_mae"] = d["difference"].mean()
@@ -171,7 +174,7 @@ def log_per_row(
     figure: tuple | None = None,
     **tags,
 ) -> None:
-    """Eén MLflow-run per rij: de metrics (naam → kolom), de tabellen en eventueel een figuur."""
+    """One MLflow run per row: the metrics (name → column), the tables and optionally a figure."""
     for _, row in table.iterrows():
         with experimentrun(experiment, row[column], exp, cfg, **tags):
             log_metrics({name: row[k] for name, k in metrics.items()})
@@ -181,11 +184,11 @@ def log_per_row(
                 log_figure(*figure)
 
 
-# --------------------------------------------------------------------------- 3.4 risico
+# --------------------------------------------------------------------------- risk
 
 
 def risk_per_group(saved: dict, o: Setup) -> pd.DataFrame:
-    """Te veel per model × periode × hotel × maand, met drie noemers en twee intervallen."""
+    """Too many per model × period × hotel × month, with three denominators and two intervals."""
     rows = []
     for (kind, country, period), b in saved.items():
         if country:
@@ -230,7 +233,7 @@ def risk_per_group(saved: dict, o: Setup) -> pd.DataFrame:
 
 
 def risk(o: Setup) -> pd.DataFrame:
-    """E3: het aandeel nachten met te veel kamers per hotel en maand, met intervallen."""
+    """E3: the share of nights with too many rooms per hotel and month, with intervals."""
     exp = load_experiment("e3_risk")
     _, saved = model_comparison(o)
     table = risk_per_group(saved, o)
@@ -253,16 +256,18 @@ def risk(o: Setup) -> pd.DataFrame:
     return table
 
 
-# --------------------------------------------------------------------------- 3.5 bootstrap
+# --------------------------------------------------------------------------- bootstrap
 
 
 def provable(low: float, high: float) -> bool:
-    """Een interval dat 0 niet bevat: beide grenzen hebben hetzelfde teken."""
+    """An interval that does not contain 0: both limits have the same sign."""
     return np.sign(low) == np.sign(high)
 
 
 def bootstrap_row(name: str, unit: str, a: pd.Series, b: pd.Series, seed: int) -> dict:
-    """Het verschil b − a per nacht, met een interval over losse nachten en over blokken dagen."""
+    """The difference b − a per night, with an interval over separate nights and over blocks of
+    days.
+    """
     d = difference_table(a, b)
     low0, high0 = bootstrap(d["difference"], seed)
     row = {
@@ -288,13 +293,13 @@ def bootstrap_row(name: str, unit: str, a: pd.Series, b: pd.Series, seed: int) -
 
 
 def euro_full_nights(nights, factor, o: Setup, cfg: dict, confidence: float) -> pd.Series:
-    """Euro per volgeboekte hotel-nacht bij een gegeven zekerheid."""
+    """Euros per fully booked hotel night at a given certainty."""
     _, n = assess(nights, factor, o.cap, o.occupied, cfg, confidence, detail=True)
     return n[n["full"]].set_index(["hotel", "night"])["euro"]
 
 
 def bootstrap_sensitivity(o: Setup) -> pd.DataFrame:
-    """E4: blijven de conclusies over losse nachten staan als nachten in blokken samen blijven?"""
+    """E4: do the conclusions over separate nights hold if nights stay together in blocks?"""
     exp = load_experiment("e4_bootstrap")
     seed = o.cfg["model"]["seed"]
     basis = with_variant(o.cfg, *CHOSEN)
@@ -333,16 +338,16 @@ def bootstrap_sensitivity(o: Setup) -> pd.DataFrame:
 
 
 def log_single_figure(fig, experiment: str, exp: dict, cfg: dict, name: str) -> None:
-    """Een figuur in een eigen run "figuur", voor experimenten met een run per variant."""
+    """A figure in its own run "figuur", for experiments with one run per variant."""
     with experimentrun(experiment, "figure", exp, cfg):
         log_figure(fig, name)
 
 
-# --------------------------------------------------------------------------- 3.6 rolling
+# --------------------------------------------------------------------------- rolling
 
 
 def measure_fold(model, fold, o: Setup, cfg: dict, factor: dict | None) -> tuple:
-    """Voorspel een meetblok, tel per hotel-nacht (alleen volledige nachten), beoordeel."""
+    """Predict an evaluation block, count per hotel night (only complete nights), assess."""
     y = fold.measure[cfg["target"]]
     p = predict_probabilities(model, fold.measure, cfg)
     nights = complete_nights(fold.measure, p, fold.begin, fold.end, cfg, o.df)
@@ -354,7 +359,7 @@ def measure_fold(model, fold, o: Setup, cfg: dict, factor: dict | None) -> tuple
 
 
 def rolling_row(kind: str, fold, row: pd.Series, y, p, fit_time: float, previous) -> dict:
-    """Eén rij van de rolling origin: model × kwartaal × hotel, met fout, risico en ijking."""
+    """One row of the rolling origin: model × quarter × hotel, with error, risk and calibration."""
     hotel = row["hotel"]
     mask = np.ones(len(y), bool) if hotel == "both" else (fold.measure["hotel"] == hotel).to_numpy()
     return {
@@ -379,9 +384,9 @@ def rolling_row(kind: str, fold, row: pd.Series, y, p, fit_time: float, previous
 
 
 def rolling_folds(o: Setup) -> tuple[pd.DataFrame, dict]:
-    """Per model en kwartaal: leren op alles vóór het embargo, meten op het kwartaal.
+    """Per model and quarter: learn on everything before the embargo, measure on the quarter.
 
-    De spreidingsfactor komt van het vorige kwartaal, zoals het in de praktijk zou gaan.
+    The spread factor comes from the previous quarter, as it would in practice.
     """
     rows, errors = [], {}
     for kind in ["rule_of_thumb", "logreg", "boosting"]:
@@ -400,8 +405,9 @@ def rolling_folds(o: Setup) -> tuple[pd.DataFrame, dict]:
 
 
 def rolling_decision(table: pd.DataFrame, errors: dict, o: Setup) -> pd.DataFrame:
-    """Blijft boosting? Laagste gemiddelde MAE, 3 van 4 kwartalen beter dan logreg, per hotel
-    binnen de risicogrens. Plus het verschil met logreg over alle folds, met blokbootstrap."""
+    """Does boosting stay? Lowest mean MAE, better than logreg in 3 of 4 quarters, within the risk
+    limit per hotel. Plus the difference with logreg over all folds, with a block bootstrap.
+    """
     both_ = table[table["hotel"] == "both"]
     rank = both_.pivot(index="fold", columns="model", values="mae")
     profit_vs_logreg = int((rank["boosting"] < rank["logreg"]).sum())
@@ -423,7 +429,9 @@ def rolling_decision(table: pd.DataFrame, errors: dict, o: Setup) -> pd.DataFram
 
 
 def rolling_origin(o: Setup) -> pd.DataFrame:
-    """E5: is boosting over vier kwartalen (rolling origin, met embargo) nog de beste keuze?"""
+    """E5: is boosting still the best choice over four quarters (rolling origin, with an
+    embargo)?
+    """
     exp = load_experiment("e5_rolling")
     table, errors = rolling_folds(o)
     table = rolling_decision(table, errors, o)
@@ -454,11 +462,11 @@ def rolling_origin(o: Setup) -> pd.DataFrame:
     return table
 
 
-# --------------------------------------------------------------------------- 3.7 complexiteit
+# --------------------------------------------------------------------------- complexity
 
 
 def core_latency(model, cfg: dict, factor: dict, cap: dict, repetitions: int = 50) -> dict:
-    """p50/p95 van run_job() op de normale workload (results/software/workloads.json)."""
+    """p50/p95 of run_job() on the normal workload (results/software/workloads.json)."""
     workload_file = json.loads(
         (cfg["results"] / "software" / "workloads.json").read_text(encoding="utf-8")
     )
@@ -478,7 +486,7 @@ def core_latency(model, cfg: dict, factor: dict, cap: dict, repetitions: int = 5
 
 
 def model_kb(model, cfg: dict) -> float:
-    """De grootte van het modelbestand in KB, gecomprimeerd zoals src.train het wegschrijft."""
+    """The size of the model file in KB, compressed as src.train saves it."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "m.joblib"
         joblib.dump(model, path, compress=cfg["model"]["compress"])
@@ -511,7 +519,7 @@ STEPS = [
 
 
 def step_config(o: Setup, kind: str, change: dict) -> dict:
-    """De config van één trede: een model, bij boosting met andere hyperparameters."""
+    """The config of one step: a model, for boosting with other hyperparameters."""
     cfg = with_variant(o.cfg, kind if kind != "randomforest" else "boosting", False)
     cfg["model"]["kind"] = kind
     if kind == "boosting":
@@ -520,7 +528,7 @@ def step_config(o: Setup, kind: str, change: dict) -> dict:
 
 
 def measure_step(o: Setup, name: str, kind: str, change: dict) -> tuple[dict, pd.Series]:
-    """Eén trede op de validatie: fout, risico en euro's, plus latency en grootte van het model."""
+    """One step on the validation: error, risk and euros, plus latency and size of the model."""
     cfg = step_config(o, kind, change)
     start = time.perf_counter()
     r = on_validation(o, cfg)
@@ -546,13 +554,14 @@ def measure_step(o: Setup, name: str, kind: str, change: dict) -> tuple[dict, pd
         "fit_time_s": r["fit_time_s"],
         "duration_s": time.perf_counter() - start,
     }
-    logger.info("trede %s: MAE %.3f, p95 %.0f ms", name, t["mae"], latency["p95_ms"])
+    logger.info("step %s: MAE %.3f, p95 %.0f ms", name, t["mae"], latency["p95_ms"])
     return row, error_per_night(r["nights"])
 
 
 def choose_step(table: pd.DataFrame, limit_ms: float, limit: float) -> tuple[pd.DataFrame, str]:
-    """Binnen de grenzen (latency, risico per hotel) en aantoonbaar beter dan de huidige trede:
-    de laagste MAE. Anders blijft de huidige."""
+    """Within the limits (latency, risk per hotel) and demonstrably better than the current step:
+    the lowest MAE. Otherwise the current one stays.
+    """
     table["within_limits"] = (
         (table["core_p95_ms"] <= limit_ms)
         & (table["too_many_city"] <= limit)
@@ -569,7 +578,9 @@ def choose_step(table: pd.DataFrame, limit_ms: float, limit: float) -> tuple[pd.
 
 
 def complexity_ladder(o: Setup) -> pd.DataFrame:
-    """E6 (les 06 p. 23): van vuistregel tot random forest, de MAE tegen de latencygrens."""
+    """E6 (lesson 06 p. 23): from rule of thumb to random forest, the MAE against the
+    latency limit.
+    """
     exp = load_experiment("e6_complexity")
     limit_ms = slo_p95_ms()
     rows, errors = [], {}
@@ -597,11 +608,11 @@ def complexity_ladder(o: Setup) -> pd.DataFrame:
     return table
 
 
-# --------------------------------------------------------------------------- 3.8 weging
+# --------------------------------------------------------------------------- weighting
 
 
 def weighting_variants(basis: dict) -> list[tuple[str, dict, bool]]:
-    """Referentie en gewogen klassen, elk zonder en met isotone herijking."""
+    """Reference and weighted classes, each without and with isotonic recalibration."""
     weighted = {**basis["model"]["boosting"], "class_weight": "balanced"}
     return [
         ("reference", basis, False),
@@ -612,8 +623,9 @@ def weighting_variants(basis: dict) -> list[tuple[str, dict, bool]]:
 
 
 def learn_variant(cfg: dict, recalibrate: bool, training, early, late):
-    """Leer op de training; met herijking leert het model op `early` en de isotone herijking op
-    `laat` (de laatste twee maanden), zodat de herijking op ongeziene data leert."""
+    """Learn on the training; with recalibration, the model learns on `early` and the isotonic
+    recalibration on the last two months, so that the recalibration learns on unseen data.
+    """
     if not recalibrate:
         return build_pipeline(cfg).fit(*features_and_label(training, cfg))
     model = build_pipeline(cfg).fit(*features_and_label(early, cfg))
@@ -623,7 +635,7 @@ def learn_variant(cfg: dict, recalibrate: bool, training, early, late):
 
 
 def measure_weighting(o: Setup, name: str, cfg: dict, model, basis: dict) -> tuple[dict, pd.Series]:
-    """Eén variant op de validatie: fout, risico, euro's, ijking en latency."""
+    """One variant on the validation: error, risk, euros, calibration and latency."""
     measure, g = o.parts["validation"], o.g
     y_measure = measure[basis["target"]]
     p = predict_probabilities(model, measure, basis)
@@ -647,10 +659,10 @@ def measure_weighting(o: Setup, name: str, cfg: dict, model, basis: dict) -> tup
 
 
 def weighting(o: Setup) -> pd.DataFrame:
-    """E6b: referentie, isotone herijking, gewogen klassen, en gewogen klassen met herijking.
+    """E6b: reference, isotonic recalibration, weighted classes, and weighted classes recalibrated.
 
-    Herijking op een tijdsgescheiden stuk: de laatste twee maanden vóór het einde van de training.
-    Het model leert op de rest; de herijking leert alleen op die twee maanden.
+    Recalibration on a part that is separate in time: the last two months before the end of the
+    training. The model learns on the rest; the recalibration only learns on those two months.
     """
     exp = load_experiment("e6b_weighting")
     basis = with_variant(o.cfg, *CHOSEN)
@@ -677,7 +689,7 @@ def weighting(o: Setup) -> pd.DataFrame:
     return table
 
 
-# --------------------------------------------------------------------------- 3.9 features
+# --------------------------------------------------------------------------- features
 
 FEATURESETS = {
     "S0 huidig": [],
@@ -699,7 +711,7 @@ FEATURESETS = {
 
 
 def measure_featureset(o: Setup, basis: dict, name: str, away: list) -> tuple[dict, pd.Series]:
-    """Eén featureset op de validatie: zonder de kolommen in `away`."""
+    """One feature set on the validation: without the columns in `away`."""
     cfg = variant(
         basis,
         features__numeric=[k for k in basis["features"]["numeric"] if k not in away],
@@ -724,7 +736,9 @@ def measure_featureset(o: Setup, basis: dict, name: str, away: list) -> tuple[di
 
 
 def featuresets(o: Setup) -> pd.DataFrame:
-    """E7: kost een conservatievere featureset iets? Elke set tegenover de huidige (S0)."""
+    """E7: does a more conservative feature set cost anything? Every set against the current one
+    (S0).
+    """
     exp = load_experiment("e7_features")
     basis = with_variant(o.cfg, *CHOSEN)
     rows, errors = [], {}
@@ -749,12 +763,13 @@ def featuresets(o: Setup) -> pd.DataFrame:
     return table
 
 
-# --------------------------------------------------------------------------- 3.10 kalibratie
+# --------------------------------------------------------------------------- calibration
 
 
 def calibration_bins(y: np.ndarray, p: np.ndarray) -> tuple[list[dict], float]:
-    """Tien kwantielbakken van de kans: per bak de gemiddelde kans, het aandeel en een 95 %-Wilson-
-    interval, plus de ECE (het gewogen verschil tussen kans en aandeel)."""
+    """Ten quantile bins of the probability: per bin the mean probability, the share and a 95 %
+    Wilson interval, plus the ECE (the weighted difference between probability and share).
+    """
     edges = np.unique(np.quantile(p, np.linspace(0, 1, 11)))
     bin_ = np.clip(np.digitize(p, edges[1:-1]), 0, len(edges) - 2)
     bins, ece = [], 0.0
@@ -777,7 +792,7 @@ def calibration_bins(y: np.ndarray, p: np.ndarray) -> tuple[list[dict], float]:
 
 
 def calibration(o: Setup) -> pd.DataFrame:
-    """E10: de ijking per hotel op de validatie, per bak met aantallen en intervallen."""
+    """E10: the calibration per hotel on the validation, per bin with counts and intervals."""
     exp = load_experiment("e10_calibration")
     rows = []
     hotels = o.parts["validation"]["hotel"].to_numpy()
@@ -799,11 +814,11 @@ def calibration(o: Setup) -> pd.DataFrame:
     return table
 
 
-# --------------------------------------------------------------------------- 3.12 claims
+# --------------------------------------------------------------------------- claims
 
 
 def contract_mae(o: Setup) -> pd.DataFrame:
-    """MAE van dezelfde voorspellingen tegen het label van contract A en van contract B."""
+    """MAE of the same predictions against the label of contract A and of contract B."""
     bn = booking_nights(clean(load_data(o.cfg["data"]["path"]), o.cfg), o.cfg)
     b_per_night = bn[bn["in_b"]].groupby(["hotel", "night"])["label"].sum().rename("actual_b")
     rows = []
@@ -830,7 +845,9 @@ def contract_mae(o: Setup) -> pd.DataFrame:
 
 
 def duplicates_split(o: Setup) -> pd.DataFrame:
-    """Random split met en zonder exacte kopieën die over de split vallen, naast de tijdsplit."""
+    """Random split with and without exact copies on both sides of the split, next to the time
+    split.
+    """
     together = pd.concat([o.parts["training"], o.parts["validation"]])
     away = [
         k
@@ -866,7 +883,7 @@ def duplicates_split(o: Setup) -> pd.DataFrame:
 
 
 def claims(o: Setup) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """E12: twee beweringen nagemeten: het verschil tussen contract A en B, en de kopieën."""
+    """E12: two claims measured: the difference between contract A and B, and the copies."""
     exp = load_experiment("e12_claims")
     a, b = contract_mae(o), duplicates_split(o)
     path_a, path_b = write(a, "contract_mae.csv"), write(b, "split_duplicates.csv")
@@ -878,11 +895,11 @@ def claims(o: Setup) -> tuple[pd.DataFrame, pd.DataFrame]:
     return a, b
 
 
-# ------------------------------------------------------------------- 3.4b zekerheid per hotel
+# ------------------------------------------------------------------- certainty per hotel
 
 
 def per_hotel_assessed(nights, factor, cap, occupied, cfg, confidences: dict) -> pd.DataFrame:
-    """Beoordeel elk hotel met zijn eigen zekerheid; één rij per hotel-nacht (detail)."""
+    """Assess every hotel with its own certainty; one row per hotel night (detail)."""
     parts = []
     for hotel, z in confidences.items():
         _, n = assess(nights[nights["hotel"] == hotel], factor, cap, occupied, cfg, z, detail=True)
@@ -891,7 +908,7 @@ def per_hotel_assessed(nights, factor, cap, occupied, cfg, confidences: dict) ->
 
 
 def tuning_2016(o: Setup, cfg: dict, confidences) -> pd.DataFrame:
-    """Te veel en euro's per hotel, per zekerheid, op de folds van vóór de validatie (2016)."""
+    """Too many and euros per hotel, per certainty, on the folds before the validation (2016)."""
     rows, previous = [], None
     for fold in [f for f in folds(o.df, o.cfg) if f.end < o.g["validation_start"]]:
         model = build_pipeline(cfg).fit(*features_and_label(fold.train, cfg))
@@ -910,7 +927,7 @@ def tuning_2016(o: Setup, cfg: dict, confidences) -> pd.DataFrame:
 
 
 def choose_confidence(tuning: pd.DataFrame, limit: float) -> dict:
-    """Per hotel de zekerheid met de meeste euro's waarbij geen fold over de risicogrens gaat."""
+    """Per hotel the certainty with the most euros for which no fold goes over the risk limit."""
     chosen = {}
     for hotel, g in tuning.groupby("hotel"):
         per_z = g.groupby("confidence").agg(max_too_many=("too_many", "max"), euro=("euro", "mean"))
@@ -920,7 +937,7 @@ def choose_confidence(tuning: pd.DataFrame, limit: float) -> dict:
 
 
 def confidence_variant(name: str, z: dict, r: dict, factor, o: Setup, cfg: dict, limit) -> dict:
-    """Eén variant op de validatie: risico per hotel en maand, euro's en doorverwezen gasten."""
+    """One variant on the validation: risk per hotel and month, euros and guests moved."""
     n = per_hotel_assessed(r["nights"], factor, o.cap, o.occupied, cfg, z)
     n["month"] = pd.to_datetime(n["night"]).dt.strftime("%Y-%m")
     n["too_many_night"] = (n["actual"] < n["k"]).astype(float)
@@ -940,13 +957,13 @@ def confidence_variant(name: str, z: dict, r: dict, factor, o: Setup, cfg: dict,
 
 
 def confidence_per_hotel(o: Setup) -> pd.DataFrame:
-    """Taak 3.4b: een zekerheid per hotel, afgestemd op de folds van 2016, gemeten op Q1 2017."""
+    """A certainty per hotel, tuned on the folds of 2016, measured on Q1 2017."""
     exp = load_experiment("e3b_confidence_hotel")
     cfg = with_variant(o.cfg, *CHOSEN)
     limit = o.cfg["advice"]["risk_limit"]
     tuning = tuning_2016(o, cfg, confidences_profit_curve(o.cfg))
     chosen = choose_confidence(tuning, limit)
-    logger.info("Zekerheid per hotel, afgestemd op 2016: %s", chosen)
+    logger.info("Certainty per hotel, tuned on 2016: %s", chosen)
 
     r = on_validation(o, cfg)
     factor = dispersion_factor(r["nights"])
@@ -998,7 +1015,7 @@ TASKS = {
 
 @stop_on_error()
 def main(argv: list[str]) -> None:
-    """python -m src.research.robustness <taak|alles>: de gekozen robuustheidsexperimenten."""
+    """python -m src.research.robustness <task|everything>: the chosen robustness experiments."""
     if not argv or any(a not in [*TASKS, "everything"] for a in argv):
         raise SystemExit(
             f"python -m src.research.robustness {{{','.join([*TASKS, 'everything'])}}}"
@@ -1006,7 +1023,7 @@ def main(argv: list[str]) -> None:
     cfg = load_config()
     set_up_logging(cfg, "robustness")
     taken = list(TASKS) if "everything" in argv else argv
-    # De test alleen voor de diagnose in `risk`, gemarkeerd als "alleen diagnose"
+    # The test only for the diagnosis in `risk`, marked as "alleen diagnose"
     o = Setup(load_data(cfg["data"]["path"]), cfg, test_toegestaan="risk" in taken)
     for task in taken:
         logger.info("=== %s", task)

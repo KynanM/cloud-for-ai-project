@@ -1,11 +1,11 @@
-# Taak 3.10. Vastgelegd vóór de meting.
+# Recorded before the measurement.
 hypothesis: >
-  De som van kansen per nacht is alleen zinvol als de kansen geijkt zijn. Per hotel kan de ijking
-  verschillen; met aantallen en intervallen per bak is te zien waar ze echt afwijkt.
-baseline: "vuistregel"
+  The sum of probabilities per night only makes sense if the probabilities are calibrated. The
+  calibration can differ per hotel; counts and intervals per bin show where it is really off.
+baseline: "rule of thumb"
 alternatives: ["logreg", "boosting"]
 metrics:
-  ml: "per hotel en per kwantielbak: gemiddelde kans, aandeel, 95 %-Wilson-interval; ECE"
-  software: "n.v.t."
-  business: "n.v.t.: verklaart voorspeld/echt"
-decision_rule: "Beschrijvend: geen keuze. Een bak buiten het interval wordt in de verantwoording vermeld."
+  ml: "per hotel and per quantile bin: mean probability, share, 95 % Wilson interval; ECE"
+  software: "n/a"
+  business: "n/a: explains predicted/real"
+decision_rule: "Descriptive: no choice. A bin outside the interval is mentioned in the justification."

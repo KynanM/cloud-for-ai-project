@@ -1,4 +1,4 @@
-"""De vuistregel: op kleine, zelfgemaakte data, zodat je het juiste antwoord zelf kan uitrekenen."""
+"""The rule of thumb, on small home-made data, so that you can check the answer by hand."""
 
 import numpy as np
 import pandas as pd
@@ -12,7 +12,7 @@ from src.train import splits
 
 
 def bookings(n, hotel="City Hotel", segment="Online TA", lead_time=45, arrival="2016-06-15"):
-    """n boekingen van hetzelfde soort, met de kolommen die de vuistregel gebruikt."""
+    """n bookings of the same kind, with the columns that the rule of thumb uses."""
     date = pd.Timestamp(arrival)
     return pd.DataFrame(
         {
@@ -27,14 +27,14 @@ def bookings(n, hotel="City Hotel", segment="Online TA", lead_time=45, arrival="
 
 
 def together(*parts):
-    """Plak (boekingen, aantal annulaties) aan elkaar tot X en y."""
+    """Join (bookings, number of cancellations) into X and y."""
     X = pd.concat([d for d, _ in parts], ignore_index=True)
     y = pd.Series(np.concatenate([[1] * a + [0] * (len(d) - a) for d, a in parts]))
     return X, y
 
 
-def test_groot_genoeg_geeft_het_percentage_van_de_groep():
-    # Arrange: 40 boekingen, 10 annuleren
+def test_large_enough_gives_the_rate_of_the_group():
+    # Arrange: 40 bookings, 10 cancel
     X, y = together((bookings(40), 10))
 
     # Act
@@ -44,8 +44,8 @@ def test_groot_genoeg_geeft_het_percentage_van_de_groep():
     assert probability == pytest.approx([0.25])
 
 
-def test_te_kleine_groep_valt_terug_op_het_hotel():
-    # Arrange: een grote groep (40, 4 annuleren) en een kleine (10, alle 10 annuleren)
+def test_too_small_a_group_falls_back_on_the_hotel():
+    # Arrange: a large group (40, 4 cancel) and a small one (10, all 10 cancel)
     X, y = together((bookings(40), 4), (bookings(10, segment="Groups"), 10))
 
     # Act
@@ -53,18 +53,18 @@ def test_te_kleine_groep_valt_terug_op_het_hotel():
         RuleOfThumb(minimum_group=30).fit(X, y).predict_proba(bookings(1, segment="Groups"))
     )
 
-    # Assert: het percentage van het hotel, 14 op 50, niet 100 %
+    # Assert: the rate of the hotel, 14 out of 50, not 100 %
     assert probability[0, 1] == pytest.approx(14 / 50)
 
 
-def test_onbekend_segment_krijgt_het_hotel():
+def test_unknown_segment_gets_the_hotel():
     X, y = together((bookings(40), 4), (bookings(40, hotel="Resort Hotel"), 20))
     probability = RuleOfThumb().fit(X, y).predict_proba(bookings(1, segment="Aviation"))
     assert probability[0, 1] == pytest.approx(0.1)
 
 
-def test_klassen_van_lead_time_worden_apart_geteld():
-    # 59 en 60 dagen liggen aan weerskanten van een grens
+def test_lead_time_classes_are_counted_separately():
+    # 59 and 60 days are on either side of a limit
     X, y = together((bookings(40, lead_time=59), 4), (bookings(40, lead_time=60), 20))
     rule_of_thumb = RuleOfThumb().fit(X, y)
     probabilities = rule_of_thumb.predict_proba(
@@ -73,8 +73,8 @@ def test_klassen_van_lead_time_worden_apart_geteld():
     assert probabilities[:, 1] == pytest.approx([0.1, 0.5])
 
 
-def test_alleen_het_laatste_jaar_telt():
-    # Arrange: twee jaar terug annuleerde iedereen, het laatste jaar niemand
+def test_only_the_last_year_counts():
+    # Arrange: two years ago everybody cancelled, last year nobody did
     X, y = together(
         (bookings(40, arrival="2015-08-01"), 40), (bookings(40, arrival="2016-11-30"), 0)
     )
@@ -88,18 +88,19 @@ def test_alleen_het_laatste_jaar_telt():
     assert everything == pytest.approx(0.5)
 
 
-def test_eerst_fitten():
+def test_fit_first():
     with pytest.raises(NotFittedError):
         RuleOfThumb().predict_proba(bookings(1))
 
 
-def test_kan_gekloond_worden_zoals_een_model(cfg):
-    # clone() gebruikt get_params(): zo past de vuistregel in dezelfde evaluatie als de modellen
+def test_can_be_cloned_like_a_model(cfg):
+    # clone() uses get_params(): that is how the rule of thumb fits in the same evaluation as the
+    # models
     copy = clone(make_rule_of_thumb(cfg))
     assert copy.get_params() == make_rule_of_thumb(cfg).get_params()
 
 
-def test_op_echte_data_kansen_en_beter_dan_toeval(df, cfg):
+def test_on_real_data_probabilities_and_better_than_chance(df, cfg):
     parts = splits(df, cfg)
     training, validation = parts["training"], parts["validation"]
     rule_of_thumb = make_rule_of_thumb(cfg).fit(training, training[cfg["target"]])

@@ -1,13 +1,13 @@
-# Taak 1.9, les 06 p. 22: "Is 1 % het waard?". Vastgelegd vóór de meting.
+# Lesson 06 p. 22: "Is 1 % worth it?". Recorded before the measurement.
 hypothesis: >
-  Boosting heeft de laagste MAE; het is per voorspelling trager dan logreg, maar blijft ruim binnen
-  de grens van de softwaremetriek. Dan is de betere MAE de extra complexiteit waard.
-baseline: "vuistregel"
+  Boosting has the lowest MAE; it is slower per prediction than logreg, but stays far within the limit of
+  the software metric. Then the better MAE is worth the extra complexity.
+baseline: "rule of thumb"
 alternatives: ["logreg", "boosting"]
 metrics:
-  ml: "MAE per hotel-nacht op de validatie (results/evaluation.csv)"
-  software: "p50/p95 kern (200x) en cli (30x), piek-RSS, modelgrootte, leertijd (mediaan van 10)"
-  business: "€ per volle nacht op de validatie (results/evaluation.csv)"
+  ml: "MAE per hotel night on the validation (results/evaluation.csv)"
+  software: "p50/p95 core (200x) and cli (30x), peak RSS, model size, training time (median of 10)"
+  business: "€ per full night on the validation (results/evaluation.csv)"
 decision_rule: >
-  Het model met de laagste MAE op de validatie waarvan de p95 van de kern op de normale workload
-  binnen de SLO van 1 000 ms blijft. Haalt boosting de grens niet, dan wordt logreg gekozen.
+  The model with the lowest MAE on the validation for which the p95 of the core on the normal workload stays
+  within the SLO of 1,000 ms. If boosting is over the limit, logreg is chosen.

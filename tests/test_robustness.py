@@ -1,4 +1,4 @@
-"""Fase 3: blokbootstrap, rolling-origin-folds, de risiconoemers en de bescherming van de test."""
+"""Block bootstrap, rolling origin folds, the denominators of the risk, and protecting the test."""
 
 import numpy as np
 import pandas as pd
@@ -21,15 +21,15 @@ def table_with(values, hotels=("City Hotel", "Resort Hotel")):
     )
 
 
-def test_blokbootstrap_bevat_het_gemiddelde():
+def test_block_bootstrap_contains_the_mean():
     rng = np.random.default_rng(0)
     t = table_with(rng.normal(1.0, 1.0, 120))
     low, high = block_bootstrap(t, "difference", 7, seed=1)
     assert low < t["difference"].mean() < high
 
 
-def test_afhankelijke_reeks_geeft_een_breder_interval_met_blokken():
-    # Een trage reeks (hoge autocorrelatie): losse dagen onderschatten de onzekerheid
+def test_dependent_series_gives_a_wider_interval_with_blocks():
+    # A slow series (high autocorrelation): separate days underestimate the uncertainty
     rng = np.random.default_rng(3)
     series_ = np.cumsum(rng.normal(0, 1, 200)) / 5
     t = table_with(series_)
@@ -44,13 +44,13 @@ def test_wilson():
     assert np.isnan(wilson(0, 0)[0])
 
 
-def test_embargo_is_dat_van_de_split(cfg):
+def test_embargo_is_that_of_the_split(cfg):
     g = limits(cfg)
     assert embargo_end(g["validation_start"], cfg) == g["training_end"]
     assert embargo_end(g["test_start"], cfg) == g["retraining_end"]
 
 
-def test_folds_respecteren_het_embargo_en_raken_de_test_niet(df, cfg):
+def test_folds_respect_the_embargo_and_do_not_touch_the_test(df, cfg):
     from src.data import arrival_date
 
     test_start = pd.Timestamp(cfg["split"]["test_start"])
@@ -60,8 +60,9 @@ def test_folds_respecteren_het_embargo_en_raken_de_test_niet(df, cfg):
         assert arrival_date(fold.measure).max() <= fold.end < test_start
 
 
-def test_risiconoemers_met_de_hand():
-    # Vier nachten van één hotel; k en echt gekozen zodat elke noemer iets anders geeft
+def test_risk_denominators_by_hand():
+    # Four nights of one hotel; k and real are chosen so that every denominator gives something
+    # else
     nights = pd.DataFrame(
         {
             "hotel": ["City Hotel"] * 4,
@@ -93,7 +94,7 @@ def test_risiconoemers_met_de_hand():
     assert row["shortfall_max"] == shortfall.max()
 
 
-def test_de_test_is_afgeschermd(raw, cfg):
+def test_the_test_set_is_protected(raw, cfg):
     from src.evaluate import with_variant
     from src.research.experiments import Setup
 

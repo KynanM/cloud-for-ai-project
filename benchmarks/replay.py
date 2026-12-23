@@ -1,15 +1,15 @@
-"""Historische replay (taak 4.3): elke nacht van de testperiode, zoals de API ze had gekregen.
+"""Historical replay: every night of the test period, as the API would have received it.
 
 python -m benchmarks.replay
 
-Voor elke nacht van april tot augustus 2017: de portefeuille van die nacht (alle actieve boekingen
-die er verblijven, zonder label), het beslismoment 30 dagen ervoor (contract A), en een echt
-`POST /advice` via FastAPI's TestClient. Naast het advies k komt het echte aantal annulaties van
-die nacht, zoals een hotel het later zou kennen. Zo draait de hele keten: verzoek, scope, advies,
-latency, en daarna de monitoring (`python -m src.serving.monitoring labels`).
+For every night from April to August 2017: the portfolio of that night (all active bookings that
+stay there, without a label), the decision date 30 days before (contract A), and a real `POST
+/advice` through FastAPI's TestClient. Next to the advice k comes the real number of cancellations
+of that night, as a hotel would know it later. This runs the whole chain: request, scope, advice,
+latency, and then the monitoring (`python -m src.serving.monitoring labels`).
 
-De test kiest hier niets: het is een demonstratie van de keten en het bewijs voor de monitoring.
-Schrijft results/business/replay.csv.
+The test chooses nothing here: it is a demonstration of the chain and the evidence for the
+monitoring. Writes results/business/replay.csv.
 """
 
 import json
@@ -30,7 +30,7 @@ OUT = PROJECT / "results" / "business" / "replay.csv"
 
 
 def request_before(part: pd.DataFrame, night: pd.Timestamp, cfg: dict) -> dict:
-    """Het API-verzoek voor één nacht: de boekingen die er verblijven, as_of volgens contract A."""
+    """The API request for one night: the bookings that stay there, as_of following contract A."""
     as_of = night - pd.Timedelta(days=cfg["label"]["horizon_days"])
     return {
         "night": f"{night:%Y-%m-%d}",
@@ -40,7 +40,7 @@ def request_before(part: pd.DataFrame, night: pd.Timestamp, cfg: dict) -> dict:
 
 
 def replay_rows(response, part: pd.DataFrame, night, latency: float, cfg: dict) -> list[dict]:
-    """Per hotel: het advies van de API naast het echte aantal annulaties van die nacht."""
+    """Per hotel: the advice of the API next to the real number of cancellations of that night."""
     if response.status_code != 200:
         return [{"night": night, "status": response.status_code, "latency_ms": latency}]
     content = response.json()
@@ -66,7 +66,7 @@ def replay_rows(response, part: pd.DataFrame, night, latency: float, cfg: dict) 
 
 @stop_on_error()
 def main() -> pd.DataFrame:
-    """python -m benchmarks.replay: elke testnacht als API-verzoek, naast de echte uitkomst."""
+    """python -m benchmarks.replay: every test night as an API request, next to the real outcome."""
     cfg = load_config()
     df = prepare(load_data(cfg["data"]["path"]), cfg)
     g = limits(cfg)
@@ -92,7 +92,7 @@ def main() -> pd.DataFrame:
         f"{ok['night'].nunique()} nachten, {len(table) - len(ok)} mislukt;"
         f" latency p50 {np.percentile(ok['latency_ms'], 50):.0f} ms,"
         f" p95 {np.percentile(ok['latency_ms'], 95):.0f} ms;"
-        f" te veel {(ok['actual'] < ok['k']).mean():.1%}\n"
+        f" too many {(ok['actual'] < ok['k']).mean():.1%}\n"
     )
     return table
 
