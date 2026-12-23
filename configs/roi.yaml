@@ -1,11 +1,11 @@
-# Aannames voor de ROI-raming (src/research/business.py roi). Alles hier is AANGENOMEN, niet gemeten.
-# Wat gemeten is (de meerwaarde per volle nacht, het aantal volle nachten, de infrastructuur),
-# komt uit results/.
-hourly_rate_eur: 60 # aanname: kost van een uur van een data engineer of revenue manager
-development_hours: 120 # aanname: eenmalig, om het systeem bij een hotel in gebruik te nemen
-maintenance_hours_per_month: # aanname: opvolgen, hertrainen bij drift, fouten oplossen
+# Assumptions for the ROI estimate (src/research/business.py roi). Everything here is ASSUMED, not measured.
+# What was measured (the added value per full night, the number of full nights, the infrastructure)
+# comes from results/.
+hourly_rate_eur: 60 # assumption: cost of one hour of a data engineer or revenue manager
+development_hours: 120 # assumption: one-off, to start using the system at a hotel
+maintenance_hours_per_month: # assumption: follow-up, retraining on drift, fixing errors
   pessimistic: 16
   basis: 8
   optimistic: 4
-# Alleen als results/serving/costs.json (de gemeten kosten) nog niet bestaat
+# Only if results/serving/costs.json (the measured cost) does not exist yet
 infrastructure_eur_per_month_assumption: 5

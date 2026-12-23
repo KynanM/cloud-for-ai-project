@@ -1,77 +1,76 @@
-# Het inputcontract: wat het systeem aanneemt, en wat het weigert
+# The input contract: what the system accepts, and what it refuses
 
-Voor de opdrachtregel (`python -m src.predict`) en de API (`POST /advice`) geldt hetzelfde contract:
-beide gebruiken `run_job()` in `src/predict.py`. Code: `src/schema.py` (vorm), `src/scope.py`
-(toepassingsdomein en besliscontract), `src/serving/api.py` (velden van het verzoek).
+The command line (`python -m src.predict`) and the API (`POST /advice`) follow the same contract:
+both use `run_job()` in `src/predict.py`. Code: `src/schema.py` (form), `src/scope.py` (scope and
+decision contract), `src/serving/api.py` (fields of the request).
 
-## Drie lagen
+## Three layers
 
-| Laag | Vraag | Waar | Bij een fout |
+| Layer | Question | Where | On an error |
 |---|---|---|---|
-| 1. Vorm per veld | is elk veld van het juiste type, binnen het bereik, een toegelaten waarde? | Pydantic (`Booking` in `src/serving/api.py`), daarna Pandera (`schema.input_schema()`) | API: 422 met per veld wat er mis is. CLI: stopt met een samenvatting per controle |
-| 2. Toepassingsdomein per boeking | mag het model over deze boeking iets zeggen? | `src/scope.py` | de boeking wordt uitgesloten, met een reden (beleid `exclude`), of het hele verzoek faalt (beleid `reject`) |
-| 3. Besliscontract voor het verzoek | klopt het beslismoment, en is er een portefeuille voor de nacht? | `check_scope()` | API: 422 met een reden. CLI: stopt met exitcode ≠ 0 |
+| 1. Form per field | does each field have the right type, range and an allowed value? | Pydantic (`Booking` in `src/serving/api.py`), then Pandera (`schema.input_schema()`) | API: 422 that says per field what is wrong. Command line: stops with a summary per check |
+| 2. Scope per booking | may the model say something about this booking? | `src/scope.py` | the booking is excluded, with a reason (policy `exclude`), or the whole request fails (policy `reject`) |
+| 3. Decision contract for the request | is the decision date right, and is there a portfolio for the night? | `check_scope()` | API: 422 with a reason. Command line: stops with exit code ≠ 0 |
 
-Laag 1 controleert of een export geldig is. Laag 2 controleert of het model er iets over mag
-zeggen: het invoerschema laat bewust boekingen door die in echte exports voorkomen maar buiten de
-training vielen. Zonder laag 2 kreeg het hotel een advies voor boekingen waarop het model nooit
-getraind is.
+Layer 1 checks whether an export is valid. Layer 2 checks whether the model may say something about
+it: the input schema deliberately accepts bookings that occur in real exports but were left out of
+the training. Without layer 2, the hotel got advice on bookings the model was never trained on.
 
-## Laag 2: redenen per boeking
+## Layer 2: reasons per booking
 
-Dezelfde regels als de opschoning bij training (`clean()` gebruikt dezelfde predikaten,
-getest op de volledige export in `tests/test_scope.py`).
+The same rules as the cleaning before training (`clean()` uses the same predicates, tested on the
+full export in `tests/test_scope.py`).
 
-| Reden | Regel | Herkomst in de training |
+| Reason | Rule | Where it comes from in the training |
 |---|---|---|
-| `non_refund` | `deposit_type == "Non Refund"` | buiten scope in deel 1: 99 % staat als geannuleerd, een bekende datafout |
-| `adr_too_low` | `adr ≤ 0` | geen echte verkoop |
-| `adr_too_high` | `adr ≥ 1 000` | tikfout; het schema laat tot 10 000 door |
-| `zero_nights` | weekend- plus weeknachten = 0 | geen verblijf |
-| `lead_time_below_horizon` | `lead_time < 30` | op haar eigen beslismoment bestond de boeking nog niet (`make_label()`): het model zag zulke boekingen nooit |
-| `already_arrived` | verblijft in de adviesnacht, maar kwam aan vóór het beslismoment | geen actieve boeking meer op het beslismoment |
+| `non_refund` | `deposit_type == "Non Refund"` | out of scope since part 1: 99 % is marked as cancelled, a known data error |
+| `adr_too_low` | `adr ≤ 0` | not a real sale |
+| `adr_too_high` | `adr ≥ 1,000` | typing error; the schema accepts up to 10,000 |
+| `zero_nights` | weekend nights plus week nights = 0 | not a stay |
+| `lead_time_below_horizon` | `lead_time < 30` | on its own decision date the booking did not exist yet (`make_label()`): the model never saw such bookings |
+| `already_arrived` | stays in the advice night, but arrived before the decision date | no longer an active booking on the decision date |
 
-Beleid: `inference.out_of_scope` in `configs/default.yaml`. `exclude` (standaard) geeft het
-advies over de boekingen binnen scope en meldt de uitgesloten boekingen met hun reden; `reject`
-laat het hele verzoek falen.
+Policy: `inference.out_of_scope` in `configs/default.yaml`. `exclude` (default) gives the advice on
+the bookings within scope and reports the excluded bookings with their reason; `reject` makes the
+whole request fail.
 
-## Laag 3: het besliscontract (contract A)
+## Layer 3: the decision contract (contract A)
 
-Het beslismoment `as_of` ligt `horizon_days` (30) vóór de adviesnacht: voor de boekingen die op een
-nacht aankomen, beslist het hotel 30 dagen vóór die aankomst ([besliscontract.md](besliscontract.md)).
+The decision date `as_of` is `horizon_days` (30) before the advice night: for the bookings that
+arrive on a night, the hotel decides 30 days before that arrival
+([besliscontract.md](besliscontract.md)).
 
-| Regel | Reden bij een fout |
+| Rule | Reason on an error |
 |---|---|
-| `night − as_of = 30 days`. Zonder `as_of` wordt dat aangenomen, met een waarschuwing in de log | `as_of_not_contract_a` |
-| minstens één boeking | `empty` |
-| minstens één boeking binnen het toepassingsdomein | `everything_out_of_scope` |
-| minstens één boeking binnen scope verblijft in de adviesnacht | `no_portfolio` |
+| `night − as_of = 30 days`. Without `as_of` this is assumed, with a warning in the log | `as_of_not_contract_a` |
+| at least one booking | `empty` |
+| at least one booking within scope | `everything_out_of_scope` |
+| at least one booking within scope stays in the advice night | `no_portfolio` |
 
-**Waarom geen regel "geboekt na het beslismoment".** Voor een boeking die de adviesnacht bevat,
-geldt aankomst ≤ nacht. Dan is geboekt = aankomst − lead_time ≤ nacht − 30 = as_of zodra
-lead_time ≥ 30. Die controle zit dus al in `lead_time_below_horizon`; een aparte regel zou nooit
-iets anders vangen.
+**Why there is no rule "booked after the decision date".** A booking that includes the advice night
+has arrival ≤ night. So booked = arrival − lead_time ≤ night − 30 = as_of as soon as
+lead_time ≥ 30. `lead_time_below_horizon` therefore already covers that check; a separate rule would
+never catch anything else.
 
-Boekingen die de adviesnacht niet bevatten (een export bevat ook latere aankomsten), zijn geldig
-maar tellen niet mee voor deze nacht. Ze worden niet als uitgesloten gemeld.
+Bookings that do not include the advice night (an export also holds later arrivals) are valid but do
+not count for this night. They are not reported as excluded.
 
-## Uitvoer
+## Output
 
-| Kanaal | Geslaagd | Ongeldig of buiten contract | Onverwachte fout |
+| Channel | Success | Invalid or outside the contract | Unexpected error |
 |---|---|---|---|
-| CLI | exitcode 0; advies in de log en met `--output` als CSV; uitgesloten boekingen in `<output>.excluded.csv` | exitcode 1 met de samenvatting of de reden | exitcode 1, traceback |
-| API | 200 met `advice`, `excluded`, `latency_ms` | 422 met `fields` of `reason`; nooit een traceback | 500 met alleen `run_id`; de traceback staat in de log |
+| Command line | exit code 0; advice in the log and, with `--output`, as CSV; excluded bookings in `<output>.excluded.csv` | exit code 1 with the summary or the reason | exit code 1, traceback |
+| API | 200 with `advice`, `excluded`, `latency_ms` | 422 with `fields` or `reason`; never a traceback | 500 with only `run_id`; the traceback is in the log |
 
-Het advies zelf wordt gecontroleerd tegen `schema.ADVICE` vóór het het systeem verlaat: `k ≥ 0`,
-`k ≤ maximum`, één rij per hotel-nacht.
+The advice itself is checked against `schema.ADVICE` before it leaves the system: `k ≥ 0`,
+`k ≤ maximum`, one row per hotel night.
 
-## Gemeten (taak 2.4)
+## Measured
 
-`python -m benchmarks.bench_error_behaviour` stuurt 18 gevallen naar de API en 17 naar de opdrachtregel
-(ongeldige JSON bestaat alleen voor de API): geldig, elke reden van laag 2 apart, 10 % Non Refund
-tussen geldige boekingen, zonder `country`, een onbekende agent, een lege lijst, 31 februari, een
-onbekend segment of hotel, een verkeerd type, een verkeerd beslismoment, alles buiten scope, een
-nacht zonder portefeuille en geen JSON. **35 van 35 kloppen**: juiste uitkomst, juiste status of
-exitcode, juiste reden, en geen enkele traceback in een API-antwoord. Een weigering door de API
-duurt 3 tot 55 ms. Resultaat: `results/software/error_behaviour.csv`; dezelfde lijst draait in
-`tests/test_error_behaviour.py`.
+`python -m benchmarks.bench_error_behaviour` sends 18 cases to the API and 17 to the command line
+(invalid JSON exists only for the API): valid, each reason of layer 2 separately, 10 % Non Refund
+among valid bookings, without `country`, an unknown agent, an empty list, 31 February, an unknown
+segment or hotel, a wrong type, a wrong decision date, everything out of scope, a night without a
+portfolio, and no JSON. **35 of 35 are right**: the right outcome, the right status or exit code, the
+right reason, and no traceback in any API answer. A refusal by the API takes 3 to 55 ms. Result:
+`results/software/error_behaviour.csv`; the same list runs in `tests/test_error_behaviour.py`.

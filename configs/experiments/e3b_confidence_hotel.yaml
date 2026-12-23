@@ -1,24 +1,23 @@
-# Gevolg van E3 (risico per hotel): op de validatie zat boosting voor Resort in maart 2017 op 39 % te veel.
-# De vooraf vastgelegde regel van E3 vraagt dan een zekerheid per hotel als extra trede.
-# Vastgelegd vóór de meting, op 19-11-2026, na E3 en vóór deze berekening.
+# Follows from E3 (risk per hotel): on the validation, boosting had too many rooms on 39 % of the nights for
+# Resort in March 2017. The decision rule of E3, fixed in advance, then asks for a certainty per hotel as an
+# extra step. Recorded before the measurement, on 19 November 2026, after E3 and before this calculation.
 hypothesis: >
-  Eén zekerheid (0,80) voor beide hotels houdt het risico per hotel en per seizoen niet onder 20 %.
-  Een zekerheid per hotel, afgestemd op de eerdere kwartalen, kan dat wel, tegen een lagere
-  opbrengst.
-baseline: "zekerheid 0,80 voor beide hotels"
+  One certainty (0.80) for both hotels does not keep the risk per hotel and per season under 20 %. A
+  certainty per hotel, tuned on the earlier quarters, can do that, at a lower revenue.
+baseline: "certainty 0.80 for both hotels"
 alternatives:
-  - "zekerheid per hotel, afgestemd op de rolling-origin-folds van 2016 (april tot december)"
+  - "certainty per hotel, tuned on the rolling origin folds of 2016 (April to December)"
 metrics:
-  ml: "n.v.t.: de zekerheid verandert de kansen niet, alleen k"
-  software: "n.v.t."
+  ml: "n/a: the certainty does not change the probabilities, only k"
+  software: "n/a"
   business: >
-    te veel per hotel en per maand op de validatie (Q1 2017), € per volle nacht, doorverwezen
+    too many per hotel and per month on the validation (Q1 2017), € per full night, guests moved
 tuning: >
-  Per hotel de zekerheid uit het rooster van de winstcurve (0,50 tot 0,95 per 0,025) met de hoogste
-  € per volle nacht waarbij te veel in elk van de drie folds van 2016 hoogstens 20 % is. Geen
-  enkele zekerheid haalt dat: dan de hoogste (0,95). Spreidingsfactor uit de vorige fold, zoals in
-  de rolling origin.
+  Per hotel the certainty from the grid of the profit curve (0.50 to 0.95 in steps of 0.025) with the
+  highest € per full night for which too many is at most 20 % in each of the three folds of 2016. If no
+  certainty reaches that: the highest one (0.95). Spread factor from the previous fold, as in the
+  rolling origin.
 decision_rule: >
-  De zekerheid per hotel vervangt 0,80 alleen als ze op de validatie in geen enkele maand van een
-  hotel boven 20 % te veel zit en de € per volle nacht hoogstens 10 % daalt. Anders blijft 0,80 en
-  wordt de risicobewaking per hotel en per maand een taak van de monitoring (deel 3).
+  The certainty per hotel only replaces 0.80 if on the validation it is not above 20 % too many in any
+  month of a hotel and the € per full night drops by at most 10 %. Otherwise 0.80 stays, and watching
+  the risk per hotel and per month becomes a task of the monitoring (part 3).

@@ -1,17 +1,17 @@
-# Taak 4.1 (E8). Vastgelegd vóór de meting.
+# E8. Recorded before the measurement.
 hypothesis: >
-  Boosting blijft beter dan de vuistregel en het nulbeleid, ook als de nacht op het beslismoment
-  niet precies volgeboekt is, niet elke extra kamer verkocht wordt, de capaciteit anders is en een
-  doorverwezen gast meer of minder kost.
-baseline: "vuistregel (en het nulbeleid k = 0)"
+  Boosting stays better than the rule of thumb and the zero policy, also if the night is not exactly full
+  on the decision date, not every extra room is sold, the capacity is different, and moving a guest costs
+  more or less.
+baseline: "rule of thumb (and the zero policy k = 0)"
 alternatives: ["logreg", "boosting"]
 metrics:
-  ml: "MAE (constant over de scenario's)"
-  software: "n.v.t."
+  ml: "MAE (constant over the scenarios)"
+  software: "n/a"
   business: >
-    netto opbrengst per volle nacht met profit_physical(), incrementeel tegenover de vuistregel en het
-    nulbeleid, in 108 scenario's: geboekt/capaciteit {0,95; 1,00; 1,03} × verkoopkans {0,5; 0,8; 1,0}
-    × capaciteit {0,9; 1,0; 1,1} × w {1,5; 2; 3; 4}
+    net revenue per full night with profit_physical(), compared with the rule of thumb and the zero
+    policy, in 108 scenarios: booked/capacity {0.95; 1.00; 1.03} × sale probability {0.5; 0.8; 1.0}
+    × capacity {0.9; 1.0; 1.1} × w {1.5; 2; 3; 4}
 decision_rule: >
-  Boosting heet businessrobuust als het in minstens 90 % van de scenario's op de validatie minstens
-  zoveel oplevert als de vuistregel. Anders worden de scenario's benoemd waarin het verliest.
+  Boosting is called robust for the business if it earns at least as much as the rule of thumb in at least
+  90 % of the scenarios on the validation. Otherwise the scenarios in which it loses are named.

@@ -1,22 +1,20 @@
-"""Kost per advies, lokaal en bij een clouddienst, ook bij 100× meer verkeer (taak 5.9).
+"""Cost per advice, local and with a cloud service, also with 100× more traffic.
 
 python -m benchmarks.costs
 
-Les 06 p. 15: kost is de kost per inferentie. Lokaal is er geen factuur, dus de kost komt uit
-gemeten verbruik en gelabelde aannames:
+Lesson 06 p. 15: cost is the cost per inference. Locally there is no invoice, so the cost comes from
+measured use and labelled assumptions:
 
-- gemeten: CPU-seconden per advies en het piekgeheugen uit de cgroup van de container
-  (results/serving/container.csv, 1 vCPU, 1 GiB), de latency, en het verbruik van een
-  container die niets doet (idle)
-- aangenomen: het vermogen van een belaste CPU-kern en de elektriciteitsprijs
-- prijslijst: Google Cloud Run, request-based billing, tier 1 (cloud.google.com/run/pricing,
-  opgevraagd op 19-11-2026, in dollar). Alleen als vergelijking: er is niets gedeployed
+- measured: CPU seconds per advice and the peak memory from the cgroup of the container
+  (results/serving/container.csv, 1 vCPU, 1 GiB), the latency, and the use of a container that does
+  nothing (idle)
+- assumed: the power of a busy CPU core and the price of electricity
+- price list: Google Cloud Run, request-based billing, tier 1 (cloud.google.com/run/pricing, read
+  on 19 November 2026, in dollars). Only as a comparison: nothing was deployed there
 
-Scenario's: vandaag één verzoek per dag (beide hotels in één batch), 100× meer verkeer (100
-verzoeken per dag), en het niveau waarop één container de grens breekt
-(results/serving/load.csv).
-Schrijft results/serving/costs.csv en costs.json (gebruikt door src/research/business.py,
-voor de ROI).
+Scenarios: today one request per day (both hotels in one batch), 100× more traffic (100 requests per
+day), and the level at which one container goes over the limit (results/serving/load.csv).
+Writes results/serving/costs.csv and costs.json (used by src/research/business.py, for the ROI).
 """
 
 import json
@@ -30,11 +28,11 @@ import pandas as pd
 PROJECT = Path(__file__).resolve().parent.parent
 OUT = PROJECT / "results" / "serving"
 
-# Aangenomen [eigen aanvulling, geen meting]
-WATT_PER_CORE = 15.0  # extra vermogen van één volledig belaste kern van een desktopprocessor
-EURO_PER_KWH = 0.30  # elektriciteitsprijs voor een huishouden in België, orde van grootte
-DOLLAR_IN_EURO = 0.92  # omrekening, aangenomen
-# Prijslijst Cloud Run (request-based, tier 1), opgevraagd op 19-11-2026
+# Assumed [my own addition, not a measurement]
+WATT_PER_CORE = 15.0  # extra power of one fully busy core of a desktop processor
+EURO_PER_KWH = 0.30  # electricity price for a household in Belgium, order of magnitude
+DOLLAR_IN_EURO = 0.92  # conversion, assumed
+# Price list of Cloud Run (request-based, tier 1), read on 19 November 2026
 CLOUD = {
     "vcpu_s": 0.000024,
     "gib_s": 0.0000025,
@@ -42,20 +40,20 @@ CLOUD = {
     "vcpu": 1,
     "gib": 1,
 }
-CLOUD_FREE = {"vcpu_s": 180_000, "gib_s": 360_000, "requests": 2_000_000}  # per maand
+CLOUD_FREE = {"vcpu_s": 180_000, "gib_s": 360_000, "requests": 2_000_000}  # per month
 DAYS = 30
 
 
 def idle_cpu_s_per_hour(image: str = "overbooking:local", seconds: int = 60) -> float:
-    """Hoeveel CPU een draaiende API-container verbruikt zonder verzoeken."""
+    """How much CPU a running API container uses without requests."""
     name = "overbooking-idle"
     subprocess.run(["docker", "rm", "-f", name], capture_output=True)
     subprocess.run(["docker", "run", "-d", "--name", name, "--cpus=1", "--memory=1g", image],
                    capture_output=True, check=True)  # fmt: skip
-    time.sleep(15)  # opstarten niet meetellen
+    time.sleep(15)  # do not count the startup
 
     def usage() -> float:
-        """De CPU-tijd die de container tot nu toe verbruikte, in seconden."""
+        """The CPU time the container has used so far, in seconds."""
         stat = subprocess.run(["docker", "exec", name, "cat", "/sys/fs/cgroup/cpu.stat"],
                               capture_output=True, text=True, check=True).stdout  # fmt: skip
         return (
@@ -70,7 +68,7 @@ def idle_cpu_s_per_hour(image: str = "overbooking:local", seconds: int = 60) -> 
 
 
 def breaking_point_per_day() -> float | None:
-    """Verzoeken per dag die één container binnen p95 en foutgrens aankan (load.csv)."""
+    """Requests per day that one container handles within the p95 and error limits (load.csv)."""
     load = OUT / "load.csv"
     if not load.exists():
         return None
@@ -80,7 +78,9 @@ def breaking_point_per_day() -> float | None:
 
 
 def cost_row(name: str, per_day: float, latency_s: float, local: tuple, cloud_per_advice) -> dict:
-    """De kosten van één scenario: lokaal (stroom, met idle) en Cloud Run (met en zonder gratis)."""
+    """The cost of one scenario: local (power, with idle) and Cloud Run (with and without free
+    tier).
+    """
     local_per_advice, local_idle_month = local
     per_month = per_day * DAYS
     vcpu_s = per_month * latency_s * CLOUD["vcpu"]
@@ -102,7 +102,7 @@ def cost_row(name: str, per_day: float, latency_s: float, local: tuple, cloud_pe
 
 
 def cost_table(cpu_s: float, latency_s: float, idle_hour: float) -> pd.DataFrame:
-    """Kosten per scenario uit de gemeten CPU, latency en idle-CPU van de container."""
+    """Cost per scenario from the measured CPU, latency and idle CPU of the container."""
     local_per_advice = cpu_s * WATT_PER_CORE / 3600 / 1000 * EURO_PER_KWH
     local_idle_month = idle_hour * 24 * DAYS * WATT_PER_CORE / 3600 / 1000 * EURO_PER_KWH
     cloud_per_advice_usd = (
@@ -121,7 +121,7 @@ def cost_table(cpu_s: float, latency_s: float, idle_hour: float) -> pd.DataFrame
 
 
 def main() -> dict:
-    """python -m benchmarks.costs: kosten per advies en per maand, lokaal en in de cloud."""
+    """python -m benchmarks.costs: cost per advice and per month, locally and in the cloud."""
     container = pd.read_csv(OUT / "container.csv")
     slim = container[container["image"] == "overbooking:local"].iloc[0]
     cpu_s = float(slim["cpu_s_per_advice"])

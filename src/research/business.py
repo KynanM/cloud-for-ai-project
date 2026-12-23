@@ -1,13 +1,13 @@
-"""Fase 4: de businessmetriek onder andere aannames, en wat er netto overblijft.
+"""The business metric under other assumptions, and what is left net.
 
-python -m src.research.business scenario   # 108 scenario's met profit_physical()
-python -m src.research.business roi        # netto waarde per maand, terugverdientijd
-python -m src.research.business verband    # gaat een lagere MAE samen met meer euro's?
+python -m src.research.business scenario   # 108 scenarios with profit_physical()
+python -m src.research.business roi        # net value per month, payback time
+python -m src.research.business relation   # does a lower MAE go together with more euros?
 
-De europroxy (`profit()`) klopt alleen als de nacht op het beslismoment precies volgeboekt is en
-elke extra kamer verkocht wordt (docs/business_assumptions.md). Hier worden die aannames gevarieerd
-met `profit_physical()`. Een scenarioanalyse, geen reconstructie van wat er echt gebeurde: de data
-zegt niet hoeveel kamers er op het beslismoment verkocht waren.
+The euro proxy (`profit()`) is only right if the night is exactly full on the decision date and
+every extra room is sold (docs/business_assumptions.md). Here `profit_physical()` varies those
+assumptions. It is a scenario analysis, not a reconstruction of what really happened: the data does
+not say how many rooms were sold on the decision date.
 """
 
 import itertools
@@ -51,7 +51,7 @@ NAMES = {"rule_of_thumb": "rule_of_thumb", "logreg": "logreg", "boosting": "boos
 
 
 def nights_with_advice(saved: dict, o: Setup, kind: str, period: str) -> pd.DataFrame:
-    """De volgeboekte hotel-nachten van een model, met het advies k: waar de euro's vallen."""
+    """The fully booked hotel nights of a model, with the advice k: where the euros are made."""
     b = saved[(kind, False, period)]
     n = with_advice(b["nights"], b["factor"], o.cap, b["cfg"])
     n = n.merge(o.occupied, on=["hotel", "night"], how="left").fillna({"occupied": 0})
@@ -60,8 +60,9 @@ def nights_with_advice(saved: dict, o: Setup, kind: str, period: str) -> pd.Data
 
 
 def scenario_euro(n: pd.DataFrame, cap: dict, s: dict, r: float, k=None) -> float:
-    """Gemiddelde netto opbrengst per volle nacht onder scenario `s`, met advies `k` (standaard dat
-    van het model; 0 voor het nulbeleid)."""
+    """Mean net revenue per full night under scenario `s`, with advice `k` (by default that of the
+    model; 0 for the zero policy).
+    """
     capacity = n["hotel"].map(cap).to_numpy() * s["cap_factor"]
     booked = np.round(s["booked_cap"] * capacity)
     advice = n["k"].to_numpy() if k is None else np.full(len(n), k)
@@ -72,7 +73,9 @@ def scenario_euro(n: pd.DataFrame, cap: dict, s: dict, r: float, k=None) -> floa
 
 
 def scenario(o: Setup, saved: dict, period: str = "validation") -> pd.DataFrame:
-    """Elk scenario uit ROOSTER: de euro's per volle nacht van elk model en van het nulbeleid."""
+    """Every scenario from the grid: the euros per full night of every model and of the
+    zero policy.
+    """
     r = o.cfg["amounts"]["r"]
     rows = []
     keys = list(GRID)
@@ -94,7 +97,7 @@ def scenario(o: Setup, saved: dict, period: str = "validation") -> pd.DataFrame:
 
 
 def walked(n: pd.DataFrame, cap: dict, s: dict) -> float:
-    """Gemiddeld aantal doorverwezen gasten per volle nacht onder scenario `s`."""
+    """Mean number of guests moved per full night under scenario `s`."""
     capacity = n["hotel"].map(cap).to_numpy() * s["cap_factor"]
     return float(
         np.mean(
@@ -110,7 +113,7 @@ def walked(n: pd.DataFrame, cap: dict, s: dict) -> float:
 
 
 def run_scenario(o: Setup) -> pd.DataFrame:
-    """E8: blijft boosting beter dan de vuistregel als de businessaannames anders uitvallen?"""
+    """E8: does boosting stay better than the rule of thumb if the business assumptions differ?"""
     exp = load_experiment("e8_business")
     _, saved = model_comparison(o)
     table = pd.concat([scenario(o, saved, "validation"), scenario(o, saved, "test")])
@@ -131,7 +134,7 @@ def run_scenario(o: Setup) -> pd.DataFrame:
         ),
     }
     summary["business_robust"] = summary["share_boosting_ge_rule_of_thumb"] >= 0.90
-    logger.info("Businessstress: %s", summary)
+    logger.info("Business stress test: %s", summary)
     (o.cfg["results"] / "audit" / "business_scenario_summary.json").write_text(
         json.dumps(summary, indent=2), encoding="utf-8"
     )
@@ -143,11 +146,11 @@ def run_scenario(o: Setup) -> pd.DataFrame:
     return table
 
 
-# --------------------------------------------------------------------------- 4.2 roi
+# --------------------------------------------------------------------------- roi
 
 
 def full_nights_per_month(o: Setup) -> float:
-    """Gemeten: het gemiddelde aantal volgeboekte hotel-nachten per maand in de training."""
+    """Measured: the mean number of fully booked hotel nights per month in the training."""
     full = o.occupied.copy()
     full["full"] = full["occupied"] >= o.cfg["advice"]["fully_booked_from"] * full["hotel"].map(
         o.cap
@@ -157,7 +160,7 @@ def full_nights_per_month(o: Setup) -> float:
 
 
 def infrastructure(o: Setup, assumptions: dict) -> tuple[float, str]:
-    """Infrastructuurkosten per maand: gemeten als costs.json er is, anders aangenomen."""
+    """Infrastructure cost per month: measured if costs.json exists, otherwise assumed."""
     path = o.cfg["results"] / "serving" / "costs.json"
     costs = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     infra_month = costs.get(
@@ -168,7 +171,7 @@ def infrastructure(o: Setup, assumptions: dict) -> tuple[float, str]:
 
 
 def roi_scenarios(val: pd.DataFrame) -> dict:
-    """Δ € per volle nacht in drie scenario's: p10, basis en p90 van de businessstress."""
+    """Δ € per full night in three scenarios: p10, base and p90 of the business stress test."""
     basis = val[
         (val["booked_cap"] == 1.0)
         & (val["sale_probability"] == 1.0)
@@ -183,7 +186,7 @@ def roi_scenarios(val: pd.DataFrame) -> dict:
 
 
 def roi_row(name: str, delta: float, full: float, infra: tuple, assumptions: dict) -> dict:
-    """De ROI van één scenario per maand, met de bron van elk getal (gemeten of aangenomen)."""
+    """The ROI of one scenario per month, with the source of each number (measured or assumed)."""
     infra_month, infra_source = infra
     maintenance = assumptions["maintenance_hours_per_month"][name] * assumptions["hourly_rate_eur"]
     gross = delta * full
@@ -207,7 +210,9 @@ def roi_row(name: str, delta: float, full: float, infra: tuple, assumptions: dic
 
 
 def levers(scenarios: dict, full: float, basis: pd.Series, assumptions: dict) -> dict:
-    """Voor de tornado: elke aanname apart naar haar onder- en bovengrens, de rest op basis."""
+    """For the tornado: each assumption separately to its lower and upper limit, the rest
+    at base.
+    """
     rate = assumptions["hourly_rate_eur"]
     return {
         "Δ € per volle nacht (p10–p90 scenario's)": (
@@ -230,7 +235,7 @@ def levers(scenarios: dict, full: float, basis: pd.Series, assumptions: dict) ->
 
 
 def roi(o: Setup) -> pd.DataFrame:
-    """E8b: een ROI-raming per maand in drie scenario's, met een tornado van de aannames."""
+    """E8b: an ROI estimate per month in three scenarios, with a tornado of the assumptions."""
     exp = load_experiment("e8b_roi")
     assumptions = yaml.safe_load((PROJECT / "configs" / "roi.yaml").read_text(encoding="utf-8"))
     scen = pd.read_csv(o.cfg["results"] / "audit" / "business_scenario.csv")
@@ -258,11 +263,13 @@ def roi(o: Setup) -> pd.DataFrame:
     return table
 
 
-# --------------------------------------------------------------------------- 4.4 verband
+# --------------------------------------------------------------------------- relation
 
 
 def relation_sources(audit: Path) -> pd.DataFrame:
-    """Alle varianten uit de experimenten met hun MAE en euro's (en bias en risico waar gemeten)."""
+    """All variants from the experiments with their MAE and euros (and bias and risk if
+    measured).
+    """
     sources = []
     for file, name_column in [
         ("experiments.csv", "variant"),
@@ -286,12 +293,12 @@ def relation_sources(audit: Path) -> pd.DataFrame:
         )
         sources.append(r[["variant", "mae", "euro_per_full_night", "bias", "too_many", "source"]])
     table = pd.concat(sources, ignore_index=True)
-    # De gewogen variant zonder herijking (MAE 27) is een uitschieter
+    # The weighted variant without recalibration (MAE 27) is an outlier
     return table[table["mae"] < 15]
 
 
 def relation(o: Setup) -> pd.DataFrame:
-    """Over alle varianten uit de experimenten: hangt de ML-metriek samen met de businessmetriek?"""
+    """Over all variants from the experiments: is the ML metric related to the business metric?"""
     exp = load_experiment("e8c_relation")
     audit = o.cfg["results"] / "audit"
     table = relation_sources(audit)
@@ -330,7 +337,9 @@ TASKS = {"scenario": run_scenario, "roi": roi, "relation": relation}
 
 @stop_on_error()
 def main(argv: list[str]) -> None:
-    """python -m src.research.business <taak|alles>: businessstress, ROI, verband MAE–euro's."""
+    """python -m src.research.business <task|everything>: business stress test, ROI, MAE
+    and euros.
+    """
     if not argv or any(a not in [*TASKS, "everything"] for a in argv):
         raise SystemExit(f"python -m src.research.business {{{','.join([*TASKS, 'everything'])}}}")
     cfg = load_config()

@@ -1,14 +1,14 @@
-# Taak 3.8. Vastgelegd vóór de meting.
+# Recorded before the measurement.
 hypothesis: >
-  class_weight balanced zonder herijking schuift alle kansen omhoog (voorspeld/echt 2,73). Met een
-  isotone herijking op een tijdsgescheiden stuk komt de som van de kansen weer goed; of de MAE dan
-  beter wordt dan de referentie, is de vraag.
-baseline: "referentie (boosting zonder weging, zonder herijking)"
-alternatives: ["referentie + isotoon", "balanced", "balanced + isotoon"]
+  class_weight balanced without recalibration shifts all probabilities up (predicted/real 2.73). With an
+  isotonic recalibration on a part that is separate in time, the sum of the probabilities is right again;
+  whether the MAE then beats the reference is the question.
+baseline: "reference (boosting without weighting, without recalibration)"
+alternatives: ["reference + isotonic", "balanced", "balanced + isotonic"]
 metrics:
-  ml: "MAE, voorspeld/echt, Brier, logloss (validatie)"
-  software: "p95 van de kern (de herijking voegt een stap toe)"
-  business: "€ per volle nacht, doorverwezen"
+  ml: "MAE, predicted/real, Brier, log loss (validation)"
+  software: "p95 of the core (the recalibration adds a step)"
+  business: "€ per full night, guests moved"
 decision_rule: >
-  Een variant vervangt de referentie alleen als het 90 %-interval van het verschil in absolute fout
-  per nacht (blokbootstrap, 7 dagen) volledig onder 0 ligt en de p95 binnen de grens blijft.
+  A variant only replaces the reference if the 90 % interval of the difference in absolute error per
+  night (block bootstrap, 7 days) is completely below 0 and the p95 stays within the limit.

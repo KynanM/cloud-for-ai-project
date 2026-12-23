@@ -1,26 +1,26 @@
-# Wanneer is een label gekend?
+# When is a label known?
 
-Een trainingslabel mag alleen gebruikt worden als de afloop gekend was op het moment dat het model
-gebruikt wordt. Een datum in het verleden is niet genoeg.
+A training label may only be used if the outcome was known at the moment the model is used. A date in
+the past is not enough.
 
-| Label | Gekend op | Gevolg voor de split |
+| Label | Known on | Consequence for the split |
 |---|---|---|
-| geannuleerd na T | de annulatiedatum, ten laatste de aankomst | gekend de dag van aankomst |
-| no-show | de dag na de aankomst | gekend de dag na aankomst |
-| uitgecheckt | bij aankomst weet je al dat het geen annulatie of no-show is | gekend de dag na aankomst |
+| cancelled after T | the cancellation date, at the latest the arrival | known on the day of arrival |
+| no-show | the day after the arrival | known on the day after arrival |
+| checked out | at arrival you already know that it is not a cancellation or a no-show | known on the day after arrival |
 
-Het eerste beslismoment van de validatie is 2 december 2016 (voor de nacht van 1 januari). Op dat
-moment is de afloop gekend van elke boeking met aankomst tot en met 30 november. Daarom stopt de
-training op 30-11-2016 en de hertraining op 28-02-2017 (embargo = horizon + 1 dag, `limits()` in
-`src/train.py`, gecontroleerd in `tests/test_split.py`).
+The first decision date of the validation is 2 December 2016 (for the night of 1 January). At that
+moment, the outcome is known of every booking with an arrival up to and including 30 November. That is
+why the training stops on 2016-11-30 and the retraining on 2017-02-28 (embargo = horizon + 1 day,
+`limits()` in `src/train.py`, checked in `tests/test_split.py`).
 
-**Beperking.** Binnen de validatie wordt het model niet bijgewerkt: voor de nacht van 31 maart
-beslist het met de kennis van 30 november, niet met die van 1 maart. Dat maakt de validatie eerder
-strenger dan de praktijk, niet optimistischer.
+**Limitation.** Within the validation, the model is not updated: for the night of 31 March it decides
+with the knowledge of 30 November, not with that of 1 March. That makes the validation stricter than
+practice rather than more optimistic.
 
-De features en hun beschikbaarheid staan in [feature_beschikbaarheid.csv](feature_beschikbaarheid.csv).
-De kolom `known_on_T` zegt of de waarde op het beslismoment bestaat; `kan_later_change` zegt of
-de export een latere waarde kan tonen. 20 % van de actieve boekingen heeft minstens één wijziging
-(`booking_changes > 0`), en wanneer die gebeurde staat niet in de export. Voor die boekingen kan de
-waarde in de export afwijken van die op T. Dat is niet te herstellen met deze export, en staat
-daarom als beperking in het rapport.
+The features and their availability are in
+[feature_beschikbaarheid.csv](feature_beschikbaarheid.csv). The column `known_on_T` says whether the
+value exists on the decision date; `kan_later_change` says whether the export can show a later value.
+20 % of the active bookings has at least one change (`booking_changes > 0`), and the export does not
+say when it happened. For those bookings, the value in the export can differ from the one on T. This
+export cannot repair that, so the report names it as a limitation.

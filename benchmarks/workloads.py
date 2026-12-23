@@ -1,16 +1,16 @@
-"""Vaste, controleerbare workloads voor de softwaremetriek. Zie docs/softwaremetric.md.
+"""Fixed, checkable workloads for the software metric. See docs/softwaremetric.md.
 
 python -m benchmarks.workloads
-python -m benchmarks.workloads --only smoke,normaal
+python -m benchmarks.workloads --only smoke,normal
 
-Elke workload is een geldige portefeuille voor de adviesnacht uit configs/benchmark.yaml:
-boekingen uit de testperiode die actief zijn op hun beslismoment, zonder label. De aankomst wordt
-zo verschoven dat het verblijf de adviesnacht bevat; lead time, verblijfsduur en de andere
-kenmerken blijven wat ze waren. De grootte van "normaal" is gemeten, niet gekozen: de mediaan van
-de echte portefeuille van één nacht (beide hotels) over de testperiode.
+Every workload is a valid portfolio for the advice night in configs/benchmark.yaml: bookings from
+the test period that are active on their decision date, without a label. The arrival is shifted so
+that the stay includes the advice night; lead time, length of stay and the other properties stay
+what they were. The size of "normal" was measured, not chosen: the median of the real portfolio of
+one night (both hotels) over the test period.
 
-Schrijft benchmarks/workloads/<naam>.csv (niet gecommit) en results/software/workloads.json
-(gecommit, met de sha256 van elk bestand: twee keer genereren geeft dezelfde hashes).
+Writes benchmarks/workloads/<name>.csv (not committed) and results/software/workloads.json
+(committed, with the sha256 of each file: generating twice gives the same hashes).
 """
 
 import argparse
@@ -39,15 +39,15 @@ def load_bench_config(path: str | Path = PROJECT / "configs" / "benchmark.yaml")
 
 
 def sha256(path: Path) -> str:
-    """De SHA-256 van een bestand, zodat een meting naar haar invoer verwijst."""
+    """The SHA-256 of a file, so that a measurement refers to its input."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def portfolio_size(df: pd.DataFrame, cfg: dict) -> pd.Series:
-    """Per nacht van de testperiode: het aantal actieve boekingen dat er verblijft, beide hotels.
+    """Per night of the test period: the number of active bookings that stay there, both hotels.
 
-    Alleen de nachten waarvan de portefeuille volledig is (`evaluation.min_coverage`), zoals in de
-    evaluatie: de eerste nachten van de periode missen de gasten die eerder aankwamen.
+    Only the nights with a complete portfolio (`evaluation.min_coverage`), as in the evaluation: the
+    first nights of the period miss the guests who arrived earlier.
     """
     g = limits(cfg)
     test = splits(df, cfg)["test"]
@@ -59,16 +59,16 @@ def portfolio_size(df: pd.DataFrame, cfg: dict) -> pd.Series:
 
 
 def without_label(part: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """De boekingen zonder label en afloop, zoals bij een echt verzoek."""
+    """The bookings without label and outcome, as in a real request."""
     away = [k for k in [*LABELS, cfg["target"]] if k in part.columns]
     return part.drop(columns=away).reset_index(drop=True)
 
 
 def shift_to(part: pd.DataFrame, night: pd.Timestamp, rng) -> pd.DataFrame:
-    """Leg de aankomst zo dat het verblijf de nacht bevat, hoogstens 29 dagen ervoor.
+    """Place the arrival so that the stay includes the night, at most 29 days before it.
 
-    Zo blijft elke boeking geldig voor contract A: aankomst − lead_time ≤ nacht − 30, want de
-    lead time is minstens 30 (actief op het beslismoment).
+    Every booking then stays valid for contract A: arrival − lead_time ≤ night − 30, because the
+    lead time is at least 30 (active on the decision date).
     """
     out = part.copy()
     stay = (out["stays_in_weekend_nights"] + out["stays_in_week_nights"]).to_numpy()
@@ -83,9 +83,9 @@ def shift_to(part: pd.DataFrame, night: pd.Timestamp, rng) -> pd.DataFrame:
 
 
 def trek_workload(name: str, spec: dict, source, stay, median: int, night, bench: dict):
-    """De boekingen van één workload: een steekproef uit de test, verschoven naar de adviesnacht.
+    """The bookings of one workload: a sample from the test, shifted to the advice night.
 
-    Elke workload heeft een eigen generator: een workload toevoegen verandert de andere niet.
+    Every workload has its own generator: adding a workload does not change the others.
     """
     n = median if spec["n"] == "median" else int(spec["n"])
     mask = pd.Series(True, index=source.index)
@@ -100,7 +100,7 @@ def trek_workload(name: str, spec: dict, source, stay, median: int, night, bench
 
 
 def describe(path: Path, part: pd.DataFrame, working_night) -> dict:
-    """Wat in workloads.json over één workload staat: bestand, nacht, omvang, hotels en hash."""
+    """What workloads.json says about one workload: file, night, size, hotels and hash."""
     nights = part["stays_in_weekend_nights"] + part["stays_in_week_nights"]
     return {
         "file": str(path.relative_to(PROJECT)).replace("\\", "/"),
@@ -114,7 +114,9 @@ def describe(path: Path, part: pd.DataFrame, working_night) -> dict:
 
 
 def make(only: list[str] | None = None) -> dict:
-    """Maak de workloads uit configs/benchmark.yaml (of de genoemde) en geef het overzicht."""
+    """Make the workloads from configs/benchmark.yaml (or the ones named) and return the
+    overview.
+    """
     cfg = load_config()
     bench = load_bench_config()
     night = pd.Timestamp(bench["night"])
@@ -153,9 +155,9 @@ def make(only: list[str] | None = None) -> dict:
 
 @stop_on_error()
 def main(argv: list[str]) -> None:
-    """python -m benchmarks.workloads: maak de workloads en schrijf workloads.json."""
-    parser = argparse.ArgumentParser(description="Maak de workloads voor de softwaremetriek.")
-    parser.add_argument("--only", help="komma-gescheiden namen, bv. smoke,normaal")
+    """python -m benchmarks.workloads: make the workloads and write workloads.json."""
+    parser = argparse.ArgumentParser(description="Make the workloads for the software metric.")
+    parser.add_argument("--only", help="comma-separated names, e.g. smoke,normal")
     args = parser.parse_args(argv)
     only = args.only.split(",") if args.only else None
     overview = make(only)

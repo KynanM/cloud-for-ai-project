@@ -1,7 +1,9 @@
-"""De softwaremetriek: workloads, metingen, software-experimenten, foutgedrag en containers."""
+"""The software metric: workloads, measurements, software experiments, error behaviour and
+containers.
+"""
 
 import warnings
 
-# Starlette meldt bij elke import van zijn TestClient dat het httpx2 verkiest boven httpx. Dat
-# verandert pas met andere versies, en die liggen vast in requirements-dev.lock.
+# On every import of its TestClient, Starlette reports that it prefers httpx2 to httpx. That only
+# changes with other versions, and those are fixed in requirements-dev.lock.
 warnings.filterwarnings("ignore", message="Using `httpx` with `starlette.testclient` is deprecated")

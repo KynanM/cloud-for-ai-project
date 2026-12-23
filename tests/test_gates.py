@@ -1,4 +1,4 @@
-"""De releasepoorten (taak 2.5): ML, beleid en software, elk afzonderlijk getest."""
+"""The release gates: ML, policy and software, each tested separately."""
 
 import logging
 
@@ -18,8 +18,8 @@ def per_hotel(too_many_city=0.10, too_many_resort=0.15, calibration_city=1.0):
     )
 
 
-def test_beleid_per_hotel_niet_gepoold(cfg):
-    # Gepoold 12 %, maar City 22 %: de poort moet falen, zoals op de test
+def test_policy_per_hotel_not_pooled(cfg):
+    # Together 12 %, but City 22 %: the gate has to fail, as it would on the test
     gates = policy_gates(per_hotel(too_many_city=0.22), cfg)
     assert {p.name: p.passed for p in gates} == {
         "too many City Hotel": False,
@@ -27,7 +27,7 @@ def test_beleid_per_hotel_niet_gepoold(cfg):
     }
 
 
-def test_ml_poorten(cfg):
+def test_ml_gates(cfg):
     v = {"auc": 0.69, "mae": 4.7, "mae_rule_of_thumb": 6.4}
     assert all(p.passed for p in ml_gates(v, per_hotel(), cfg))
     bad = ml_gates(
@@ -41,7 +41,7 @@ def test_ml_poorten(cfg):
 
 
 @pytest.mark.slow
-def test_softwarepoort_meet_de_latency(cfg, tmp_path):
+def test_software_gate_measures_the_latency(cfg, tmp_path):
     file = tmp_path / "model.joblib"
     file.write_bytes(b"x" * 1024)
     fast = software_gates(lambda: None, file, cfg, repetitions=5)
@@ -53,8 +53,8 @@ def test_softwarepoort_meet_de_latency(cfg, tmp_path):
     assert not slow[0].passed
 
 
-def test_softwarepoort_herhaalt_de_scopewaarschuwing_niet(cfg, tmp_path, caplog):
-    # Arrange: een job die bij elke run waarschuwt, zoals src.scope bij een boeking buiten scope
+def test_software_gate_does_not_repeat_the_scope_warning(cfg, tmp_path, caplog):
+    # Arrange: a job that warns on every run, as src.scope does for a booking out of scope
     file = tmp_path / "model.joblib"
     file.write_bytes(b"x" * 1024)
     scope = logging.getLogger("src.scope")
@@ -64,10 +64,10 @@ def test_softwarepoort_herhaalt_de_scopewaarschuwing_niet(cfg, tmp_path, caplog)
     with caplog.at_level(logging.INFO):
         software_gates(lambda: scope.warning("1 booking(en) out of scope"), file, cfg, 5)
 
-    # Assert: hoogstens één keer gelogd, en het niveau van de logger is terug zoals ervoor
+    # Assert: logged once at most, and the level of the logger is back to what it was
     assert sum("out of scope" in r.getMessage() for r in caplog.records) <= 1
     assert scope.level == level_ervoor
 
 
-def test_tekst_zegt_of_de_poort_faalde():
+def test_text_says_whether_the_gate_failed():
     assert "FAILED" in Gate("AUC", "ml", 0.5, 0.6, "≥", False).text()

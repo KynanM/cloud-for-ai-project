@@ -1,7 +1,7 @@
-"""De performancepoort in CI moet ook kunnen falen (taak 5.8).
+"""The performance gate in the CI must also be able to fail.
 
-De meting zelf wordt vervangen door vaste tijden, zodat de test snel en deterministisch is; wat
-getest wordt, is de beslissing: absolute grens (SLO) en relatieve grens (referentie × marge).
+Fixed times replace the measurement itself, so that the test is fast and deterministic. What is
+tested is the decision: the absolute limit (SLO) and the relative limit (reference × margin).
 """
 
 import json
@@ -11,7 +11,7 @@ import pytest
 
 from benchmarks import gate
 
-# Deel 3: de performancegate van de softwaremetriek. Alleen deel 2: pytest -m "not part3"
+# Part 3: the performance gate of the software metric. Only part 2: pytest -m "not part3"
 pytestmark = pytest.mark.part3
 
 
@@ -31,22 +31,22 @@ def gate_run(tmp_path, monkeypatch):
     return set_values
 
 
-def test_slaagt_binnen_beide_grenzen(gate_run):
+def test_passes_within_both_limits(gate_run):
     out = gate_run(50, reference=50)
     gate.main(["--runs", "5"])
     assert json.loads(out.read_text(encoding="utf-8"))["passed"]
 
 
-def test_faalt_boven_de_slo(gate_run):
+def test_fails_above_the_slo(gate_run):
     out = gate_run(1200)
-    with pytest.raises(SystemExit, match="Performancepoort gefaald"):
+    with pytest.raises(SystemExit, match="Performance gate failed"):
         gate.main(["--runs", "5"])
     result = json.loads(out.read_text(encoding="utf-8"))
     assert not result["absolute_ok"]
 
 
-def test_faalt_bij_verslechtering_tegenover_de_referentie(gate_run):
-    """Ruim onder de SLO, maar 2× trager dan de referentie: een regressie, dus rood."""
+def test_fails_when_worse_than_the_reference(gate_run):
+    """Far below the SLO, but 2× slower than the reference: a regression, so red."""
     out = gate_run(100, reference=50)
     with pytest.raises(SystemExit):
         gate.main(["--runs", "5"])
@@ -54,7 +54,7 @@ def test_faalt_bij_verslechtering_tegenover_de_referentie(gate_run):
     assert result["absolute_ok"] and not result["relative_ok"]
 
 
-def test_referentie_voor_de_ci_runner_staat_vast():
-    """Zonder referentie voor Linux zou de relatieve grens in CI nooit iets controleren."""
+def test_reference_for_the_ci_runner_is_fixed():
+    """Without a reference for Linux, the relative limit would never check anything in the CI."""
     references = json.loads(gate.REFERENCE.read_text(encoding="utf-8"))
     assert "Linux-x86_64" in references

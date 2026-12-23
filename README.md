@@ -93,7 +93,7 @@ All figures with their explanation: [rapport/rapport.md](rapport/rapport.md) and
 |---|---|---|
 | Predict per booking, decide per night | the hotel decides per night, so the error is counted in cancellations per hotel night | [docs/metrics.md](docs/metrics.md) |
 | Split in time, not at random | a random split mixes future and past: the AUC of logistic regression looks like 0.756 instead of 0.627 | `results/audit/split.csv` |
-| Leave out the guest's country | 63 % of the no-shows are "Portuguese", against 18 % of the guests who came. It was probably filled in at check-in, so it gives away the answer | [docs/model.md](docs/model.md#bevindingen) |
+| Leave out the guest's country | 63 % of the no-shows are "Portuguese", against 18 % of the guests who came. It was probably filled in at check-in, so it gives away the answer | [docs/model.md](docs/model.md#findings) |
 | Certainty of 0.80 | moving a guest costs 2 × the price, an extra room earns 0.5 × the price: 2 / 2.5 = 0.80 | [docs/business_assumptions.md](docs/business_assumptions.md) |
 | One request holds all bookings of a night | k depends on all of them together. One call takes 187 ms, one call per booking 31.6 s | `results/software/mode.csv` |
 | Render, built from GitHub | it is free, and it only deploys after a green CI | [docs/defense.md](docs/defense.md#render-built-from-github) |
@@ -213,7 +213,7 @@ project. [docs/README.md](docs/README.md) says what every other document is for.
 | see every choice with its options and figures | [docs/justification.md](docs/justification.md) |
 | test, train or repeat the research | [docs/ontwikkelen.md](docs/ontwikkelen.md) |
 
-Some of the documents in `docs/` are still in Dutch.
+`docs/justification.md` and the text in the notebook are still in Dutch.
 
 ### Reading the report of part 2?
 
@@ -232,7 +232,7 @@ shows the repository as it was then, with every file under the name in the repor
 - **The risk per hotel and per month** sometimes exceeds the limit of 20 %. The monitoring checks
   that once the real cancellations are known ([docs/usage.md](docs/usage.md#monitoring)).
 
-The full list: [docs/model.md](docs/model.md#grenzen).
+The full list: [docs/model.md](docs/model.md#limitations).
 
 ## Data and license
 

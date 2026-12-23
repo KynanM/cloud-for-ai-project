@@ -1,8 +1,8 @@
-# Opmaak en stijl, automatisch. `ruff format .` herschrijft, `ruff check .` zoekt fouten.
+# Formatting and style, automatic. `ruff format .` rewrites, `ruff check .` looks for errors.
 line-length = 100
 
 [lint]
-# E/F: de klassiekers (pycodestyle, pyflakes) · I: importvolgorde · N: naamgeving · B: valkuilen
+# E/F: the classics (pycodestyle, pyflakes) · I: import order · N: naming · B: pitfalls
 select = ["E", "F", "I", "N", "B"]
-# N803/N806: hoofdletter-X voor een featurematrix is ML-conventie, laat die staan.
+# N803/N806: a capital X for a feature matrix is an ML convention, leave it.
 ignore = ["N803", "N806"]

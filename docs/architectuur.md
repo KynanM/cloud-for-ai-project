@@ -1,214 +1,213 @@
-# Architectuur: een routekaart door de code
+# Architecture: a map of the code
 
-**In één alinea.** Er zijn twee aparte wegen. De *adviesweg* neemt de boekingen van één nacht
-(als CSV of als API-verzoek), controleert ze, voorspelt per boeking de kans op annuleren, telt die
-kansen op per hotel en geeft het advies k terug. De *trainingsweg* leert uit de historische
-boekingen een model, en schrijft het alleen weg als het alle poorten haalt. Beide wegen gebruiken
-dezelfde config (`configs/default.yaml`) en dezelfde regels voor geldige en toepasbare boekingen.
+**In one paragraph.** There are two separate paths. The *advice path* takes the bookings of one night
+(as CSV or as an API request), checks them, predicts the probability of a cancellation per booking,
+adds up those probabilities per hotel and returns the advice k. The *training path* learns a model
+from the historical bookings, and only saves it if it passes all gates. Both paths use the same
+config (`configs/default.yaml`) and the same rules for which bookings are valid and within scope.
 
-## De adviesweg: van boekingen naar advies
+## The advice path: from bookings to advice
 
 ```text
-CSV-bestand (src/predict.py)  of  API-verzoek (src/serving/api.py)
+CSV file (src/predict.py)  or  API request (src/serving/api.py)
         |
         v
-run_job()  in src/predict.py: de enige plek waar het advies berekend wordt
+run_job()  in src/predict.py: the only place where the advice is computed
         |
-        |-- 1. schema:  zijn de gegevens geldig?               src/schema.py + src/data.py
-        |-- 2. scope:   mag dit model deze boekingen beoordelen? src/scope.py
-        |-- 3. voorspellen: kans op annuleren per boeking      model.predict_proba
-        |-- 4. aggregeren: kansen optellen per hotel-nacht     src/nights.py (per_night)
-        |-- 5. advies:  het grootste k met 80 % zekerheid      src/nights.py (with_advice)
-        '-- 6. het advies zelf valideren                       src/schema.py (ADVICE)
+        |-- 1. schema:    is the data valid?                     src/schema.py + src/data.py
+        |-- 2. scope:     may this model judge these bookings?   src/scope.py
+        |-- 3. predict:   probability of a cancellation per booking   model.predict_proba
+        |-- 4. aggregate: add up the probabilities per hotel night    src/nights.py (per_night)
+        |-- 5. advice:    the largest k with 80 % certainty      src/nights.py (with_advice)
+        '-- 6. validate the advice itself                        src/schema.py (ADVICE)
         |
         v
-advies per hotel + de uitgesloten boekingen met hun reden  →  CSV of JSON
+advice per hotel + the excluded bookings with their reason  →  CSV or JSON
 ```
 
-Elke stap is een fase in een `Timing` (`src/serving/timing.py`): zo is te zien waar de tijd naartoe gaat.
-Omdat de opdrachtregel en de API allebei `run_job()` aanroepen, kunnen ze nooit een ander
-advies geven (`tests/test_job.py`).
+Each step is a phase in a `Timing` (`src/serving/timing.py`), which shows where the time goes. The
+command line and the API both call `run_job()`, so they can never give different advice
+(`tests/test_job.py`).
 
-**Waar je iets verandert:**
+**Where to change something:**
 
-| Je wilt ... | Bestand |
+| You want to ... | File |
 |---|---|
-| een kolom of toegelaten waarde aanpassen | `src/schema.py` (de API volgt automatisch) |
-| een uitsluitingsregel aanpassen | `src/scope.py`, de grenzen in `configs/default.yaml` |
-| de zekerheid of de risicogrens aanpassen | `configs/default.yaml` (`advice`) |
-| een veld in het API-antwoord toevoegen | `src/serving/api.py` |
+| change a column or an allowed value | `src/schema.py` (the API follows automatically) |
+| change an exclusion rule | `src/scope.py`, the limits in `configs/default.yaml` |
+| change the certainty or the risk limit | `configs/default.yaml` (`advice`) |
+| add a field to the API answer | `src/serving/api.py` |
 
-## De trainingsweg: van historische data naar een model
+## The training path: from historical data to a model
 
 ```text
 data/hotel_bookings.csv
-    -> valideren en opschonen, label maken          src/data.py, src/schema.py, src/scope.py
-    -> splitsen op aankomstdatum, met embargo        src/train.py (limits, splits), src/folds.py
-    -> leren op de training, meten op de validatie   src/train.py, src/baseline.py, src/features.py
-    -> ML- en beleidspoorten op de validatie         src/gates.py
-    -> opnieuw leren op de hertraining, test meten   src/train.py
-    -> softwarepoorten (latency, modelgrootte)       src/gates.py
-    -> model + advies + manifest wegschrijven        src/train.py, src/serving/manifest.py
+    -> validate and clean, make the label             src/data.py, src/schema.py, src/scope.py
+    -> split on arrival date, with an embargo         src/train.py (limits, splits), src/folds.py
+    -> learn on the training, measure on validation   src/train.py, src/baseline.py, src/features.py
+    -> ML and policy gates on the validation          src/gates.py
+    -> learn again on the retraining set, measure the test   src/train.py
+    -> software gates (latency, model size)           src/gates.py
+    -> save model + advice + manifest                 src/train.py, src/serving/manifest.py
 ```
 
-Alles in `train.build_and_save()`. Faalt één poort, dan wordt er niets weggeschreven.
+All of it in `train.build_and_save()`. If one gate fails, nothing is saved.
 
-**Waarom niet `train_test_split`.** Het sjabloon van labo 5 splitst willekeurig, met `stratify`.
-Hier zou dat de toekomst in de training laten lekken en exacte kopieën over de split verspreiden:
-logreg haalt dan een AUC van 0,756, in de tijd 0,627. Daarom vier delen op aankomstdatum, met een
-embargo: training (leren), validatie (kiezen, de poorten), hertraining (opnieuw leren tot vlak
-vóór de test) en test (één keer meten, alleen rapporteren). Uitleg en cijfers:
-[model.md](model.md#de-split-in-de-tijd-op-aankomstdatum).
+**Why not `train_test_split`.** The template of lab 5 splits at random, with `stratify`. Here that
+would leak the future into the training and spread exact copies over the split: logreg then reaches an
+AUC of 0.756, and 0.627 with a split in time. That is why there are four parts by arrival date, with
+an embargo: training (learning), validation (choosing, the gates), retraining (learning again until
+just before the test) and test (measured once, only reported). Explanation and figures:
+[model.md](model.md#the-split-in-time-by-arrival-date).
 
-## Waarom deze controles blijven
+## Why these checks stay
 
-Ze lijken misschien overbodig, maar elk vangt een ander probleem:
+They may look superfluous, but each one catches a different problem:
 
-| Controle | Wat het voorkomt |
+| Check | What it prevents |
 |---|---|
-| schema **én** scope | geldige gegevens zijn nog geen gegevens waarover dit model mag oordelen (een Non Refund-boeking is geldig, maar valt buiten het domein) |
-| split op tijd, met embargo | dat toekomstige uitkomsten ongemerkt in de training lekken |
-| manifest met hashes (`src/serving/manifest.py`) | dat een model, adviesinstellingen en config uit verschillende runs samen gebruikt worden |
-| releasepoorten (`src/gates.py`) | dat een model dat slechter is dan de vuistregel, te traag is of één hotel te veel risico geeft, gepubliceerd wordt |
-| `src/features.py` als aparte module | een opgeslagen model verwijst naar de functies erin met hun modulepad; zouden ze verhuizen, dan laadt het model niet meer |
-| twee routes achter één `per_night()` | voor één nacht (het advies) neemt `per_night()` zelf de zuinige route `_one_night`; over een periode (de evaluatie) rolt `_all_nights` elk verblijf uit. De uitvoer is dezelfde (getest), en E9 meet de twee routes naast elkaar |
+| schema **and** scope | valid data is not yet data this model may judge (a Non Refund booking is valid, but out of scope) |
+| split in time, with an embargo | that future outcomes leak into the training unnoticed |
+| manifest with hashes (`src/serving/manifest.py`) | that a model, advice settings and config from different runs are used together |
+| release gates (`src/gates.py`) | that a model is published that is worse than the rule of thumb, too slow, or too risky for one hotel |
+| `src/features.py` as a separate module | a saved model refers to the functions in it by their module path; if they moved, the model would no longer load |
+| two routes behind one `per_night()` | for one night (the advice) `per_night()` itself takes the economical route `_one_night`; over a period (the evaluation) `_all_nights` writes out every stay per night. The output is the same (tested), and experiment E9 measures the two routes side by side |
 
-## Alle bestanden, één zin elk
+## Every file in one sentence
 
-`src/` heeft drie delen: de kern van deel 2 rechtstreeks in `src/`, het onderzoek in
-`src/research/` en deel 3 in `src/serving/`. `src/features.py` blijft op zijn plaats: een
-opgeslagen model verwijst naar `src.features`.
+`src/` has three parts: the core of part 2 directly in `src/`, the research in `src/research/` and
+part 3 in `src/serving/`. `src/features.py` stays where it is: a saved model refers to
+`src.features`.
 
 ```text
-src/                   kern (deel 2): inlezen, controleren, trainen, evalueren, voorspellen
-  config.py            leest de config
-  data.py              inlezen, valideren met leesbare fouten, opschonen, label afleiden
-  dates.py            de aankomstdatum uit drie kolommen, op één plek
-  schema.py            hoe invoer, trainingsdata en advies eruitzien (Pandera), met de categorieën
-  features.py         bewerkingen ín de pijplijn (stabiel modulepad, zie hierboven)
-  baseline.py          de vuistregel van de revenue manager
-  train.py             split, model bouwen, trainen, poorten, wegschrijven
-  folds.py             het embargo van de split; train.py gebruikt dezelfde formule als rolling origin
-  probabilities.py            predict_probabilities(): van model en boekingen naar kansen, voor trainen en voorspellen
-  nights.py           van kansen per boeking naar advies k per hotel-nacht, en de euro's
-  evaluate.py          alle modellen naast elkaar, per hotel-nacht
-  figures.py           de grafieken van deel 2 en het onderzoek; evaluate.py tekent ermee
-  predict.py           model laden, manifest controleren, run_job(), de opdrachtregel
-  scope.py             het toepassingsdomein; data.clean() en predict.py delen die grens
-  logbook.py           logging naar het scherm en naar logs/<opdracht>.log, voor elke opdracht
-  gates.py           de releasepoorten: ML, beleid per hotel, software; train.py stopt erop
+src/                   core (part 2): read, check, train, evaluate, predict
+  config.py            reads the config
+  data.py              read, validate with readable errors, clean, derive the label
+  dates.py             the arrival date from three columns, in one place
+  schema.py            what input, training data and advice look like (Pandera), with the categories
+  features.py          transformations inside the pipeline (fixed module path, see above)
+  baseline.py          the rule of thumb of the revenue manager
+  train.py             split, build the model, train, gates, save
+  folds.py             the embargo of the split; train.py uses the same formula as rolling origin
+  probabilities.py     predict_probabilities(): from model and bookings to probabilities, for training and predicting
+  nights.py            from probabilities per booking to advice k per hotel night, and the euros
+  evaluate.py          all models side by side, per hotel night
+  figures.py           the charts of part 2 and of the research; evaluate.py draws with it
+  predict.py           load the model, check the manifest, run_job(), the command line
+  scope.py             the scope of the model; data.clean() and predict.py share that limit
+  logbook.py           logging to the screen and to logs/<command>.log, for every command
+  gates.py             the release gates: ML, policy per hotel, software; train.py stops on them
 
-src/research/         onderzoek en verantwoording (extra, geen eis van deel 2)
-  audit.py             filterwaterval, besliscontract A tegenover B, dekking per nacht
-  experiments.py      vergelijkingen, verliesrekening, segmenten, drempel, gevoeligheid
-  robustness.py       risico per hotel en maand, blokbootstrap, rolling origin, complexiteit
-  business.py          businessstress, ROI-raming, verband tussen MAE en euro's
+src/research/          research and justification (extra, not required for part 2)
+  audit.py             filter waterfall, decision contract A against B, coverage per night
+  experiments.py       comparisons, loss calculation, segments, threshold, sensitivity
+  robustness.py        risk per hotel and month, block bootstrap, rolling origin, complexity
+  business.py          business stress test, ROI estimate, relation between MAE and euros
 
-src/serving/           serving en opereren (deel 3)
+src/serving/           serving and operating (part 3)
   api.py               POST /advice, POST /probabilities, GET /health (FastAPI)
-  figures.py           de figuren van de softwaremetriek en de deployment
-  manifest.py          model, advies, config en data aan één run binden
-  timing.py            tijd per fase en geheugenpiek van een adviesjob
-  monitoring.py        drift per verzoek, risico na de nacht, alarmen
-  registry.py        MLflow: één run per model, het gekozen model als versie met alias champion
-  tracking.py          experimenten in MLflow, met verplichte beslisregel
-  release.py          wat src.train voor deel 3 voorbereidt: softwarepoort en manifest
+  figures.py           the figures of the software metric and the deployment
+  manifest.py          ties model, advice, config and data to one run
+  timing.py            time per phase and peak memory of one advice job
+  monitoring.py        drift per request, risk after the night, alarms
+  registry.py          MLflow: one run per model, the chosen model as a version with alias champion
+  tracking.py          experiments in MLflow, with a required decision rule
+  release.py           what src.train prepares for part 3: software gate and manifest
 ```
 
-De kern gebruikt drie modules uit `src/serving/`: `train.py` roept `release` en `manifest` aan
-(softwarepoort, manifest, driftreferentie), `predict.py` gebruikt `manifest` en `timing`. Dat
-bereidt deel 3 voor; wie deel 2 leest, hoeft ze niet te openen.
+The core uses three modules from `src/serving/`: `train.py` calls `release` and `manifest` (software
+gate, manifest, drift reference), `predict.py` uses `manifest` and `timing`. That prepares part 3; to
+read part 2 you do not have to open them.
 
-De onderzoeksmodules gaan verder dan wat de opdracht van deel 2 vraagt ("een ML-oplossing in een
-gestructureerde repo, met data-exploratie en minstens twee modellen"), en `InfoVak.txt` zegt dat
-modellen kiezen, architecturen vergelijken en hyperparameters tunen niet het werk van dit vak is.
-Ze staan er als verantwoording van de keuzes (bootstrap, rolling origin, complexiteitsladder,
-kalibratie); om deel 2 te beoordelen zijn ze niet nodig. De kern is ongeveer 2 700 regels,
-`src/research/` 2 600 en `src/serving/` 1 300.
+The research modules go further than the assignment of part 2 asks ("an ML solution in a structured
+repo, with data exploration and at least two models"), and `InfoVak.txt` says that choosing models,
+comparing architectures and tuning hyperparameters is not the work of this course. They are here to
+justify the choices (bootstrap, rolling origin, complexity ladder, calibration); you do not need them
+to assess part 2. The core is about 2,700 lines, `src/research/` 2,600 and `src/serving/` 1,300.
 
-### De rest van de repo
+### The rest of the repository
 
 ```text
-configs/default.yaml   paden, horizon, opschoning, features, split, vuistregel, advies,
-                       risicogrens, poorten, model. Geen code
-configs/benchmark.yaml de softwaremetriek en haar grenzen, vastgelegd vóór de eerste meting
-configs/experiments/  hypothese en beslisregel per experiment, vastgelegd vóór het draaien
-configs/README.md      welke config bij welk commando hoort
+configs/default.yaml   paths, horizon, cleaning, features, split, rule of thumb, advice,
+                       risk limit, gates, model. No code
+configs/benchmark.yaml the software metric and its limits, fixed before the first measurement
+configs/experiments/   hypothesis and decision rule per experiment, fixed before running
+configs/README.md      which config belongs to which command
 
-benchmarks/            workloads, de softwaremetriek, software-experimenten, foutgedrag,
-                       containermetingen, loadtest, batchjob, kosten, replay, CI-poort
-tests/                 één testbestand per onderwerp; test_system.py neemt de hele weg
-data/                  hotel_bookings.csv (de export), new_bookings.csv (voorbeeldinvoer)
-notebooks/             01_exploratie.ipynb: de verkenning achter de keuzes
-results/            alle meetresultaten, gecommit: het bewijs achter de cijfers in de tekst
-docs/                  de documentatie (zie de README voor wegwijzers)
-rapport/               de rapporten van deel 2 en deel 3
-Dockerfile, compose.yaml, infra/nginx.conf, .github/workflows/   de uitrol
-models/, logs/         gemaakt door src.train en de opdrachten. Niet gecommit
+benchmarks/            workloads, the software metric, software experiments, error behaviour,
+                       container measurements, load test, batch job, costs, replay, CI gate
+tests/                 one test file per subject; test_system.py takes the whole path
+data/                  hotel_bookings.csv (the export), new_bookings.csv (example input)
+notebooks/             01_exploratie.ipynb: the exploration behind the choices
+results/               all measured results, committed: the evidence behind the figures in the text
+docs/                  the documentation (see the README for pointers)
+rapport/               the reports of part 2 and part 3
+Dockerfile, compose.yaml, infra/nginx.conf, .github/workflows/   the deployment
+models/, logs/         made by src.train and the commands. Not committed
 ```
 
-## De uitrol in één beeld
+## The deployment in one picture
 
-Lokaal draait alles als compose-stack op de desktop; publiek bouwt Render
-hetzelfde Dockerfile uit GitHub en traint het model tijdens de build. Details: [deployment.md](deployment.md). Keuze en afweging:
-[adr/0001-waar-het-draait.md](adr/0001-waar-het-draait.md).
+Locally everything runs as a compose stack on the desktop; for the public URL, Render builds the same
+Dockerfile from GitHub and trains the model during the build. Details: [deployment.md](deployment.md).
+The choice and its reasons: [adr/0001-waar-het-draait.md](adr/0001-waar-het-draait.md).
 
 ```mermaid
 flowchart LR
   subgraph HOTEL["Hotel"]
-    EXPORT["export actieve boekingen<br/>(elke ochtend)"]
-    RM["revenue manager<br/>beslist"]
+    EXPORT["export of active bookings<br/>(every morning)"]
+    RM["revenue manager<br/>decides"]
   end
 
-  subgraph LOKAAL["Desktop: docker compose"]
-    API["api ×N<br/>FastAPI, 0,5 vCPU / 512 MB<br/>POST /advice"]
-    JOB["advies-job<br/>python -m src.predict<br/>(profiel job)"]
-    NGINX["nginx<br/>(profiel scale)"]
-    MLF["MLflow (lokaal)<br/>experimenten + registry"]
-    LOGS[("logs/api.log<br/>JSON per verzoek")]
-    MON["src.serving.monitoring<br/>drift, risico, alerts"]
+  subgraph LOCAL["Desktop: docker compose"]
+    API["api ×N<br/>FastAPI, 0.5 vCPU / 512 MB<br/>POST /advice"]
+    JOB["advice job<br/>python -m src.predict<br/>(profile job)"]
+    NGINX["nginx<br/>(profile scale)"]
+    MLF["MLflow (local)<br/>experiments + registry"]
+    LOGS[("logs/api.log<br/>JSON per request")]
+    MON["src.serving.monitoring<br/>drift, risk, alerts"]
   end
 
-  subgraph BOUW["Bouwen en publiceren"]
-    TRAIN["src.train<br/>poorten: ML, beleid, software"]
-    PUB["src.serving.registry<br/>één run per model, alias champion"]
-    CI["GitHub Actions<br/>ruff, pytest, perfpoort, docker"]
+  subgraph BUILD["Build and publish"]
+    TRAIN["src.train<br/>gates: ML, policy, software"]
+    PUB["src.serving.registry<br/>one run per model, alias champion"]
+    CI["GitHub Actions<br/>ruff, pytest, performance gate, docker"]
   end
 
-  RENDER["Render<br/>(publieke URL)"]
+  RENDER["Render<br/>(public URL)"]
 
   EXPORT -->|JSON| NGINX --> API
   EXPORT -->|CSV| JOB
-  API -->|advies k + uitgesloten| RM
+  API -->|advice k + excluded| RM
   JOB -->|output/advice.csv| RM
   API --> LOGS --> MON
   TRAIN --> MLF
   TRAIN --> PUB --> MLF
-  CI -->|na groene checks| RENDER
+  CI -->|after green checks| RENDER
   EXPORT -.->|HTTPS| RENDER
 ```
 
-De softwaremetriek zelf is gemeten op 1 vCPU / 1 GiB (`configs/benchmark.yaml`); compose begrenst
-de API lokaal op 0,5 vCPU / 512 MB, de kleinste combinatie die de grens haalt.
+The software metric itself was measured on 1 vCPU / 1 GiB (`configs/benchmark.yaml`); compose limits
+the local API to 0.5 vCPU / 512 MB, the smallest combination that stays within the limit.
 
-## Onderdelen
+## Parts
 
-| Onderdeel | Code | Draait als | Bewijs |
+| Part | Code | Runs as | Evidence |
 |---|---|---|---|
-| Advies (kern) | `run_job()` in `src/predict.py` | gedeeld door API en batch | `tests/test_job.py` |
-| API | `src/serving/api.py` | `uvicorn`, in het image (`Dockerfile`) | `tests/test_api.py`, `error_behaviour.csv` |
-| Batchjob | `src/predict.py` | `docker compose --profile job run --rm advice-job <csv> --night ... --as-of ... --output output/advice.csv` | `results/serving/batchjob.csv` |
-| Schalen | `infra/nginx.conf` | `docker compose --profile scale up -d --scale api=4` | `results/serving/load.csv` |
-| Experimenten en registry | `src/serving/tracking.py`, `src/serving/registry.py` | MLflow (sqlite lokaal) | `results/runs.csv` |
-| Releasepoorten | `src/gates.py` | in `src.train`, vóór het wegschrijven | `models/manifest.json`, `tests/test_gates.py` |
-| Monitoring | `src/serving/monitoring.py` | na de dagelijkse batch: `python -m src.serving.monitoring check` | `tests/test_monitoring.py`, `results/monitoring/` |
-| CI en deploy | `.github/workflows/ci.yml` | GitHub Actions, daarna Render | — |
+| Advice (core) | `run_job()` in `src/predict.py` | shared by API and batch | `tests/test_job.py` |
+| API | `src/serving/api.py` | `uvicorn`, in the image (`Dockerfile`) | `tests/test_api.py`, `error_behaviour.csv` |
+| Batch job | `src/predict.py` | `docker compose --profile job run --rm advice-job <csv> --night ... --as-of ... --output output/advice.csv` | `results/serving/batchjob.csv` |
+| Scaling | `infra/nginx.conf` | `docker compose --profile scale up -d --scale api=4` | `results/serving/load.csv` |
+| Experiments and registry | `src/serving/tracking.py`, `src/serving/registry.py` | MLflow (local SQLite) | `results/runs.csv` |
+| Release gates | `src/gates.py` | in `src.train`, before saving | `models/manifest.json`, `tests/test_gates.py` |
+| Monitoring | `src/serving/monitoring.py` | after the daily batch: `python -m src.serving.monitoring check` | `tests/test_monitoring.py`, `results/monitoring/` |
+| CI and deploy | `.github/workflows/ci.yml` | GitHub Actions, then Render | — |
 
-## Planning op Windows (niet automatisch ingesteld)
+## Scheduling on Windows (not set up automatically)
 
-De dagelijkse batch en de controle kunnen met de Windows-taakplanner. Dit commando maakt zo'n taak
-aan; het is bewust niet uitgevoerd, omdat het een blijvende instelling op de machine wijzigt:
+The Windows Task Scheduler can run the daily batch and the check. This command creates such a task. I
+deliberately did not run it, because it changes a permanent setting on the machine:
 
 ```powershell
-schtasks /Create /TN "Overboeking advies" /SC DAILY /ST 06:00 /TR "cmd /c cd /d C:\pad\naar\cloud-for-ai-project && docker compose --profile job run --rm advice-job input_data/today.csv --output output/advice.csv && .venv\Scripts\python.exe -m src.serving.monitoring check"
+schtasks /Create /TN "Overbooking advice" /SC DAILY /ST 06:00 /TR "cmd /c cd /d C:\path\to\cloud-for-ai-project && docker compose --profile job run --rm advice-job input_data/today.csv --output output/advice.csv && .venv\Scripts\python.exe -m src.serving.monitoring check"
 ```

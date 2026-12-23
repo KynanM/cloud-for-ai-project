@@ -1,17 +1,17 @@
-# Taak 1.7, naar les 07 p. 7-8. Vastgelegd vóór de meting.
+# After lesson 07 p. 7-8. Recorded before the measurement.
 hypothesis: >
-  Batch (alle boekingen van een nacht in één aanroep) is veel sneller dan online (één aanroep per
-  boeking), en nog veel sneller dan online met het model geladen per aanroep. Niet omdat het model
-  sneller rekent, maar omdat elke aanroep een vaste kost heeft.
-baseline: "batch: één run_job() met de hele portefeuille"
+  Batch (all bookings of a night in one call) is much faster than online (one call per booking), and even
+  more so than online with the model loaded per call. Not because the model calculates faster, but because
+  every call has a fixed cost.
+baseline: "batch: one run_job() with the whole portfolio"
 alternatives:
-  - "online: per boeking predict_probabilities() op één rij, daarna per nacht optellen"
-  - "online, model laden per verzoek: idem, met joblib.load() voor elke boeking"
+  - "online: predict_probabilities() on one row per booking, then add up per night"
+  - "online, loading the model per request: the same, with joblib.load() for every booking"
 metrics:
-  ml: "k identiek in de drie varianten (assert)"
-  software: "tijd per adviesnacht (normale workload), mediaan en p95; CPU-seconden"
-  business: "identiek"
+  ml: "identical k in the three variants (assert)"
+  software: "time per advice night (normal workload), median and p95; CPU seconds"
+  business: "identical"
 decision_rule: >
-  Batch blijft de inferentiemodus, tenzij online binnen de SLO blijft EN een functioneel voordeel
-  heeft. Dat voordeel is er niet: k hangt af van alle boekingen van een nacht samen.
+  Batch stays the inference mode, unless online stays within the SLO AND has a functional advantage. It has
+  no such advantage: k depends on all bookings of a night together.
 repetitions: { batch: 30, online: 10, online_load: 3 }

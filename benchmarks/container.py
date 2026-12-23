@@ -1,17 +1,17 @@
-"""Metingen in de container (taken 5.2, 5.5, 5.6, 5.9): de softwaremetriek op vaste infrastructuur.
+"""Measurements in the container: the software metric on fixed infrastructure.
 
-python -m benchmarks.container vergelijk          # multi-stage tegenover één stage (5.2)
-python -m benchmarks.container sizing             # vCPU × geheugen × threads (5.6)
-python -m benchmarks.container koudestart --n 20  # container start → eerste advies
+python -m benchmarks.container compare            # multi-stage against one stage
+python -m benchmarks.container sizing             # vCPU × memory × threads
+python -m benchmarks.container cold_start --n 20  # container start → first advice
 
-Per meting een container met `docker run --cpus --memory`, dan:
-- koude start: docker run → /health antwoordt → eerste POST /advice terug
-- warm: 10 opwarm + N gemeten POST /advice op de normale workload (benchmarks/bench.py)
-- uit de cgroup van de container: piekgeheugen (memory.peak) en CPU-seconden (cpu.stat) over
-  de gemeten verzoeken, dus CPU-seconden per advies (de basis voor de kost, taak 5.9)
-- 10 000 boekingen via de opdrachtregel in dezelfde limieten: gaat de container OOM?
+Per measurement a container with `docker run --cpus --memory`, then:
+- cold start: docker run → /health answers → first POST /advice is back
+- warm: 10 warm-up + N measured POST /advice on the normal workload (benchmarks/bench.py)
+- from the cgroup of the container: peak memory (memory.peak) and CPU seconds (cpu.stat) over the
+  measured requests, so CPU seconds per advice (the basis for the cost)
+- 10,000 bookings through the command line within the same limits: does it run out of memory?
 
-Schrijft results/serving/*.csv en vult results/software/raw_runs.csv aan.
+Writes results/serving/*.csv and adds to results/software/raw_runs.csv.
 """
 
 import argparse
@@ -33,12 +33,12 @@ GATE = 7871
 
 
 def docker(*args, check=True, **kwargs) -> subprocess.CompletedProcess:
-    """Een docker-opdracht, met de uitvoer als tekst."""
+    """A docker command, with the output as text."""
     return subprocess.run(["docker", *args], capture_output=True, text=True, check=check, **kwargs)
 
 
 def start(image: str, cpus: str, memory: str, threads: str, name: str) -> None:
-    """Start een API-container met CPU-, geheugen- en threadlimiet."""
+    """Start an API container with a CPU, memory and thread limit."""
     docker("rm", "-f", name, check=False)
     docker(
         "run", "-d", "--name", name, "-p", f"127.0.0.1:{GATE}:8000",
@@ -58,11 +58,11 @@ def wait(url: str, tot: float = 120.0) -> float:
         except httpx.HTTPError:
             pass
         time.sleep(0.1)
-    raise TimeoutError("de container antwoordt niet")
+    raise TimeoutError("the container does not answer")
 
 
 def cgroup(name: str) -> dict:
-    """Piekgeheugen en totale CPU-tijd van de container (cgroup v2)."""
+    """Peak memory and total CPU time of the container (cgroup v2)."""
     peak = docker("exec", name, "cat", "/sys/fs/cgroup/memory.peak", check=False).stdout.strip()
     stat = docker("exec", name, "cat", "/sys/fs/cgroup/cpu.stat").stdout
     usage = next(int(r.split()[1]) for r in stat.splitlines() if r.startswith("usage_usec"))
@@ -70,13 +70,13 @@ def cgroup(name: str) -> dict:
 
 
 def body(name_workload: str) -> bytes:
-    """Het verzoek van een workload, als bytes."""
+    """The request of a workload, as bytes."""
     workload_file = workloads()[name_workload]
     return json.dumps(request(pd.read_csv(PROJECT / workload_file["file"]), workload_file)).encode()
 
 
 def cold_start(image: str, n: int, cpus="1", memory="1g", threads="1") -> pd.DataFrame:
-    """Tijd tot het eerste advies na het starten van een container, `n` keer."""
+    """Time to the first advice after starting a container, `n` times."""
     content = body("normal")
     url = f"http://127.0.0.1:{GATE}"
     rows = []
@@ -105,7 +105,7 @@ def cold_start(image: str, n: int, cpus="1", memory="1g", threads="1") -> pd.Dat
 
 
 def warm(image: str, cpus: str, memory: str, threads: str, session: str, measured: int) -> dict:
-    """Latency, geheugen en CPU van een opgewarmde container."""
+    """Latency, memory and CPU of a warmed-up container."""
     name = "overbooking-warm"
     start(image, cpus, memory, threads, name)
     url = f"http://127.0.0.1:{GATE}"
@@ -124,13 +124,13 @@ def warm(image: str, cpus: str, memory: str, threads: str, session: str, measure
         "n": len(rows), "failed": sum(r["status"] != "ok" for r in rows),
         "p50_ms": float(np.percentile(lat, 50)), "p95_ms": float(np.percentile(lat, 95)),
         "peak_mb": after["peak_mb"],
-        # CPU over opwarmen + meten, gedeeld door alle verzoeken
+        # CPU over warm-up + measuring, divided by all requests
         "cpu_s_per_advice": (after["cpu_s"] - before["cpu_s"]) / (measured + 10),
     }  # fmt: skip
 
 
 def scale_cli(image: str, cpus: str, memory: str, threads: str, workload: str) -> dict:
-    """Een grote batch via de opdrachtregel in dezelfde limieten: OOM of niet."""
+    """A large batch through the command line within the same limits: out of memory or not."""
     workload_file = workloads()[workload]
     file = PROJECT / workload_file["file"]
     night = pd.Timestamp(workload_file["night"])
@@ -152,7 +152,7 @@ def scale_cli(image: str, cpus: str, memory: str, threads: str, workload: str) -
 
 
 def compare(args) -> None:
-    """Het slanke image tegenover het image uit één stage: grootte en latency."""
+    """The slim image against the image from one stage: size and latency."""
     rows = []
     for image in ("overbooking:local", "overbooking:single"):
         size = int(docker("image", "inspect", "-f", "{{.Size}}", image).stdout.strip())
@@ -175,7 +175,7 @@ def compare(args) -> None:
 
 
 def sizing(args) -> None:
-    """Latency en CPU bij verschillende combinaties van CPU, geheugen en threads."""
+    """Latency and CPU with different combinations of CPU, memory and threads."""
     combinations = [("0.5", "512m", "1"), ("1", "512m", "1"), ("1", "1g", "1"), ("2", "1g", "1"),
                    ("2", "1g", "2"), ("2", "2g", "2")]  # fmt: skip
     rows = []
@@ -201,8 +201,8 @@ def sizing(args) -> None:
 
 
 def main(argv: list[str]) -> None:
-    """python -m benchmarks.container: vergelijk, sizing of koudestart."""
-    parser = argparse.ArgumentParser(description="Metingen in de container.")
+    """python -m benchmarks.container: compare, sizing or cold_start."""
+    parser = argparse.ArgumentParser(description="Measurements in the container.")
     parser.add_argument("task", choices=["compare", "sizing", "cold_start"])
     parser.add_argument("--n", type=int, default=20)
     parser.add_argument("--measured", type=int, default=200)

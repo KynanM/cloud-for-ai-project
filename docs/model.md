@@ -1,466 +1,459 @@
-# Het model: data, split, modellen, evaluatie en bevindingen
+# The model: data, split, models, evaluation and findings
 
-De inhoudelijke uitleg van het model, voor wie wil weten *waarom* het zo werkt. Om het project
-te draaien heb je dit niet nodig: zie de [README](../README.md). Elke keuze met haar opties en
-cijfers staat in [justification.md](justification.md); dit document is de doorlopende uitleg.
+The full explanation of the model, for people who want to know *why* it works this way. You do not
+need this to run the project: see the [README](../README.md). Every choice with its options and
+figures is in [justification.md](justification.md) (Dutch); this document is the continuous
+explanation.
 
-De cijfers hieronder komen uit `results/` en worden gecontroleerd door
-`tests/test_evidence_register.py`: verandert een resultaat, dan faalt die test tot de tekst klopt.
+The figures below come from `results/` and are checked by `tests/test_evidence_register.py`: if a
+result changes, that test fails until the text is right again.
 
 ## Data
 
-`data/hotel_bookings.csv` is *Hotel booking demand* van Kaggle
-(kaggle.com/datasets/jessemostipak/hotel-booking-demand): 119 390 boekingen van een
-stadshotel in Lissabon en een resort in de Algarve, met aankomst tussen juli 2015 en augustus
-2017.
+`data/hotel_bookings.csv` is *Hotel booking demand* from Kaggle
+(kaggle.com/datasets/jessemostipak/hotel-booking-demand): 119,390 bookings of a city hotel in Lisbon
+and a resort in the Algarve, with arrivals between July 2015 and August 2017.
 
-Bron: Antonio, N., de Almeida, A. & Nunes, L. (2019). Hotel booking demand datasets.
-*Data in Brief, 22*, 41–49. https://doi.org/10.1016/j.dib.2018.11.126. Licentie CC BY 4.0.
+Source: Antonio, N., de Almeida, A. & Nunes, L. (2019). Hotel booking demand datasets.
+*Data in Brief, 22*, 41–49. https://doi.org/10.1016/j.dib.2018.11.126. License CC BY 4.0.
 
-Er staan geen namen of contactgegevens in. `country` gebruikt het model niet: de kolom is
-waarschijnlijk pas na het beslismoment ingevuld (zie [Bevindingen](#bevindingen)).
+It holds no names or contact details. The model does not use `country`: that column was probably
+filled in after the decision date (see [Findings](#findings)).
 
-`data/new_bookings.csv` is geldige voorbeeldinvoer om te voorspellen: de 76 boekingen die
-op 16 juli 2017 nog actief waren en op 15 augustus 2017 aankomen, zonder hun afloop. Gasten die
-eerder aankwamen en die nacht nog blijven, zitten er niet in. In productie zou de export van het
-beslismoment alle actieve boekingen van die nacht bevatten.
+`data/new_bookings.csv` is valid example input for a prediction: the 76 bookings that were still
+active on 16 July 2017 and arrive on 15 August 2017, without their outcome. Guests who arrived earlier
+and are still staying that night are not in it. In production, the export of the decision date would
+hold all active bookings of that night.
 
-### Exploratie
+### Exploration
 
-`notebooks/01_exploratie.ipynb` verantwoordt de keuzes in `src/`: wat er in de data zit, wat er
-stuk aan is en wat eraan gedaan is, Non Refund, het label, een lekcontrole per kolom, het land,
-de capaciteit, waarom annulaties per nacht breder spreiden dan losse annulaties, of segment en
-agent het land doorgeven, en of `adr` bij een annulatie achteraf aangepast is. Het notebook
-verandert zelf niets aan de data: alles gebeurt in de code, zodat training en voorspellen
-dezelfde stappen doorlopen. Enkele vaststellingen:
+`notebooks/01_exploratie.ipynb` justifies the choices in `src/`: what is in the data, what is broken
+and what was done about it, Non Refund, the label, a leak check per column, the country, the capacity,
+why cancellations per night spread wider than separate cancellations, whether segment and agent give
+away the country, and whether `adr` was changed afterwards for a cancellation. The notebook itself
+changes nothing in the data: everything happens in the code, so that training and predicting take the
+same steps. Some findings:
 
-- **Dubbele rijen.** 27 % van de rijen is een exacte kopie van een andere. Zonder boekingsnummer
-  is dat niet te onderscheiden van een tweede kamer in dezelfde groep. Ze blijven staan, en ze
-  kunnen niet over de split lekken: kopieën hebben dezelfde aankomstdatum.
-- **Non Refund.** 99,4 % staat als geannuleerd, 97 % is Portugees, 97 % zijn groepen of
-  touroperators, en maar 93 van de 14 587 checkten uit. Dat is geen gedrag maar een
-  eigenaardigheid van de export. Ze gaan eruit.
-- **Kolommen die pas bij aankomst ingevuld worden.** Een parkeerplaats, een andere kamer dan
-  gereserveerd, wijzigingen en speciale wensen. Van de 3 265 actieve boekingen met een
-  parkeerplaats annuleert er niet één. Geen van die kolommen is een feature.
-- **Annulaties komen samen.** 22 % van de late annulaties valt samen met minstens vier
-  identieke boekingen, met groepen tot 60. Daarom de spreidingsfactor.
-- **`adr` lekt niet.** Een geannuleerde boeking houdt haar geboekte tarief: het staat niet op 0
-  (0,4 % tegenover 2,3 % bij wie uitcheckte), en de verdeling per hotel, segment en maand is
-  dezelfde. Alleen ronde bedragen komen bij annulaties vaker voor (48 tegenover 42 %), en daar
-  haalt het model niets uit. `adr` blijft een feature. Zie bevinding 6.
+- **Duplicate rows.** 27 % of the rows is an exact copy of another one. Without a booking number, that
+  cannot be told apart from a second room in the same group. They stay in, and they cannot leak over
+  the split: copies have the same arrival date.
+- **Non Refund.** 99.4 % is marked as cancelled, 97 % is Portuguese, 97 % are groups or tour
+  operators, and only 93 of the 14,587 checked out. That is not behaviour but a quirk of the export.
+  They are removed.
+- **Columns that are only filled in at arrival.** A parking space, another room than reserved, changes
+  and special requests. Of the 3,265 active bookings with a parking space, not one is cancelled. None
+  of those columns is a feature.
+- **Cancellations come together.** 22 % of the late cancellations coincides with at least four
+  identical bookings, with groups up to 60. That is the reason for the spread factor.
+- **`adr` does not leak.** A cancelled booking keeps its booked rate: it is not set to 0 (0.4 %
+  against 2.3 % for guests who checked out), and the distribution per hotel, segment and month is the
+  same. Only round amounts are more common for cancellations (48 against 42 %), and the model gains
+  nothing from that. `adr` stays a feature. See finding 6.
 
-## Van ruwe export naar trainingsset
+## From raw export to training set
 
-1. **Valideren** (`src/schema.py`): de csv moet aan het schema voldoen, anders stopt alles.
-2. **Opschonen** (`clean()` in `src/data.py`): de boekingen buiten scope gaan eruit. Dat zijn
-   `Non Refund`, een `adr` van 0 of minder of van 1 000 of meer, en verblijven van nul nachten.
-3. **Label** (`make_label()`): alleen boekingen die 30 dagen vóór aankomst nog actief zijn.
-   Label 1 als ze daarna alsnog geannuleerd worden of een no-show worden. Er blijven
-   50 824 boekingen over, met een basiskans van 14,3 %.
+1. **Validate** (`src/schema.py`): the CSV has to match the schema, otherwise everything stops.
+2. **Clean** (`clean()` in `src/data.py`): the bookings out of scope are removed. Those are
+   `Non Refund`, an `adr` of 0 or less or of 1,000 or more, and stays of zero nights.
+3. **Label** (`make_label()`): only bookings that are still active 30 days before arrival. Label 1 if
+   they are cancelled after that or become a no-show. That leaves 50,824 bookings, with a base rate of
+   14.3 %.
 
-De horizon en de opschoningsgrenzen staan in `configs/default.yaml`.
+The horizon and the cleaning limits are in `configs/default.yaml`.
 
-Bewust geen feature, omdat ze pas na het beslismoment gekend zijn of dat vermoedelijk zijn:
-`reservation_status(_date)` (het label), `assigned_room_type`, `booking_changes`,
-`required_car_parking_spaces`, `total_of_special_requests`, `days_in_waiting_list` en
-`country`. De lekcontrole per kolom staat in het notebook, het register per kolom (wanneer
-gekend, kan het later veranderen, wat is beslist) in
-[docs/feature_beschikbaarheid.csv](feature_beschikbaarheid.csv), en wanneer een label
-gekend is in [docs/label_beschikbaarheid.md](label_beschikbaarheid.md).
+Deliberately not a feature, because they are only known after the decision date, or probably are:
+`reservation_status(_date)` (the label), `assigned_room_type`, `booking_changes`,
+`required_car_parking_spaces`, `total_of_special_requests`, `days_in_waiting_list` and `country`. The
+leak check per column is in the notebook, the register per column (when it is known, whether it can
+change later, what was decided) is in
+[docs/feature_beschikbaarheid.csv](feature_beschikbaarheid.csv), and when a label is known is in
+[docs/label_beschikbaarheid.md](label_beschikbaarheid.md).
 
-Hoeveel boekingen elk filter weghaalt, per hotel en jaar: `results/audit/filter_waterfall.csv`.
+How many bookings each filter removes, per hotel and year: `results/audit/filter_waterfall.csv`.
 
-### Het schema
+### The schema
 
-Twee schema's: `INPUT_DATA` (een boeking zoals het boekingssysteem ze exporteert) en `TRAINING`
-(dezelfde export plus de eindstatus). Per kolom ligt het type vast, net als het bereik, de
-toegelaten waarden en of ze leeg mag zijn. `TRAINING` controleert ook de dataset als geheel:
-de mediaan van `adr`, de mediaan van `lead_time`, en het aandeel annulaties en no-shows. Dat
-aandeel moet tussen 20 en 50 % liggen; in de export is het 37 %.
+Two schemas: `INPUT_DATA` (a booking as the booking system exports it) and `TRAINING` (the same export
+plus the final status). For each column they fix the type, the range, the allowed values and whether
+it may be empty. `TRAINING` also checks the dataset as a whole: the median of `adr`, the median of
+`lead_time`, and the share of cancellations and no-shows. That share has to be between 20 and 50 %; in
+the export it is 37 %.
 
-Wat het schema tegenhoudt, en wat niet:
+What the schema stops, and what it does not:
 
-| Fout | Gestopt? | Door welke controle |
+| Error | Stopped? | By which check |
 |---|---|---|
-| kolom hernoemd (`adr` → `adr_eur`) | ja | de kolom ontbreekt |
-| `adr` in cent | ja | `adr < 10 000` per rij, en de mediaan |
-| `lead_time` in uren | ja | `lead_time` tussen 0 en 3 jaar, en de mediaan |
-| `lead_time` in weken | alleen bij training | de mediaan. Per rij blijft alles binnen het bereik |
-| iedereen op `Canceled` | ja | het aandeel annulaties. Per rij is elke status geldig |
-| alleen wie uitcheckte, of de meeste annulaties eruit gefilterd | ja | het aandeel annulaties |
-| `adr` in dollar | nee | ligt te dicht bij de euro voor een vast bereik |
-| `adr` per verblijf in plaats van per nacht | nee | blijft binnen bereik en mediaan |
+| column renamed (`adr` → `adr_eur`) | yes | the column is missing |
+| `adr` in cents | yes | `adr < 10,000` per row, and the median |
+| `lead_time` in hours | yes | `lead_time` between 0 and 3 years, and the median |
+| `lead_time` in weeks | only in training | the median. Per row everything stays within the range |
+| everybody on `Canceled` | yes | the share of cancellations. Per row every status is valid |
+| only guests who checked out, or most cancellations filtered out | yes | the share of cancellations |
+| `adr` in dollars | no | too close to the euro for a fixed range |
+| `adr` per stay instead of per night | no | stays within the range and the median |
 
-Wat ontbreekt voor de laatste twee: een vergelijking van de verdeling met die van de
-trainingsdata, in plaats van een vaste grens. Dat is driftbewaking, voor deel 3. Bij
-voorspellen controleert het schema alleen per rij: één boeking heeft geen mediaan.
+What the last two would need: a comparison of the distribution with that of the training data, instead
+of a fixed limit. That is drift monitoring, for part 3. When predicting, the schema only checks per
+row: one booking has no median.
 
-Zonder schema geeft een export in centen stil onzin: het voorbeeldbestand krijgt dan 0,0 %
-kans op annuleren, en het hotel zou nooit overboeken.
+Without the schema, an export in cents silently gives nonsense: the example file then gets a 0.0 %
+probability of cancellation, and the hotel would never overbook.
 
-## De split: in de tijd, op aankomstdatum
+## The split: in time, by arrival date
 
-| Deel | Aankomst | Boekingen | Annuleert | Waarvoor |
+| Part | Arrival | Bookings | Cancels | What for |
 |---|---|---|---|---|
-| training | 01-07-2015 tot 30-11-2016 | 31 840 | 14,9 % | het model leren |
-| validatie | 01-01-2017 tot 31-03-2017 | 4 439 | 16,6 % | het model kiezen, de poorten, de spreidingsfactor |
-| hertraining | 01-07-2015 tot 28-02-2017 | 35 629 | 15,5 % | het gekozen model opnieuw leren |
-| test | 01-04-2017 tot 31-08-2017 | 13 064 | 11,5 % | één keer meten, alleen rapporteren |
+| training | 2015-07-01 to 2016-11-30 | 31,840 | 14.9 % | learn the model |
+| validation | 2017-01-01 to 2017-03-31 | 4,439 | 16.6 % | choose the model, the gates, the spread factor |
+| retraining | 2015-07-01 to 2017-02-28 | 35,629 | 15.5 % | learn the chosen model again |
+| test | 2017-04-01 to 2017-08-31 | 13,064 | 11.5 % | measure once, only report |
 
-Een willekeurige split laat de toekomst in de training lekken: een boeking van augustus 2017
-helpt dan een boeking van januari 2017 voorspellen. Daarom wordt op aankomstdatum gesplitst.
-Met een willekeurige split haalt de logistische regressie een AUC van 0,756, met de split in de
-tijd 0,627 (boosting: 0,797 tegenover 0,695, `results/audit/split.csv`). Het verschil wijst
-op optimisme door de tijd te mengen, en deels op exacte kopieën die over de split vallen. Met
-de kopieën samen aan één kant zakt de willekeurige AUC naar 0,735 (logreg) en 0,759 (boosting):
-kopieën verklaren 16 % en 37 % van het verschil (`results/audit/split_duplicates.csv`). De
-twee splits meten ook niet op dezelfde boekingen, dus het hele verschil is niet zomaar lek.
+A random split lets the future leak into the training: a booking of August 2017 then helps to predict
+a booking of January 2017. That is why the split is by arrival date. With a random split, logistic
+regression reaches an AUC of 0.756, with the split in time 0.627 (boosting: 0.797 against 0.695,
+`results/audit/split.csv`). The difference points to optimism from mixing the time, and partly to
+exact copies that fall on both sides of the split. With the copies kept together on one side, the
+random AUC drops to 0.735 (logreg) and 0.759 (boosting): copies explain 16 % and 37 % of the
+difference (`results/audit/split_duplicates.csv`). The two splits also do not measure on the same
+bookings, so the whole difference cannot simply be called a leak.
 
-Tussen training en validatie zit een **embargo**. Op 2 december beslis je voor 1 januari. De
-afloop van boekingen met aankomst in december ken je dan nog niet, dus die mogen niet in de
-training. Een no-show ken je pas de dag na aankomst, vandaar nog een dag extra. De training
-stopt dus op 30 november. Hetzelfde geldt voor de hertraining vóór de test: die stopt op
-28 februari. De datums staan in `configs/default.yaml`, het embargo rekent `limits()` in
-`src/train.py` uit. `tests/test_split.py` controleert het met de aankomstdatums zelf.
+Between training and validation there is an **embargo**. On 2 December you decide for 1 January. At
+that moment you do not know the outcome of bookings that arrive in December, so those may not be in
+the training. A no-show is only known the day after arrival, hence one extra day. The training
+therefore stops on 30 November. The same holds for the retraining before the test: it stops on 28
+February. The dates are in `configs/default.yaml`, `limits()` in `src/train.py` calculates the
+embargo. `tests/test_split.py` checks it with the arrival dates themselves.
 
-Het model wordt gekozen en tegengehouden op de validatie. Daarna wordt het opnieuw getraind
-op de hertraining, omdat het hotel in de praktijk ook de recentste data zou gebruiken, en één
-keer op de test gemeten. Op de test wordt niets gekozen.
+The model is chosen and gated on the validation. After that it is trained again on the retraining set,
+because in practice the hotel would use the most recent data too, and it is measured once on the test.
+Nothing is chosen on the test.
 
-## De modellen
+## The models
 
-| `model.kind` | Wat |
+| `model.kind` | What |
 |---|---|
-| `rule_of_thumb` | de baseline, wat de revenue manager vandaag doet (`src/baseline.py`) |
-| `logreg` | logistische regressie: lege waarden invullen, schalen, one-hot-encoderen |
-| `boosting` | `HistGradientBoostingClassifier`, met de categorieën als categorieën, 100 iteraties. Zonder vroege stop, want die zet een willekeurig stuk van de training apart |
+| `rule_of_thumb` | the baseline, what the revenue manager does today (`src/baseline.py`) |
+| `logreg` | logistic regression: fill in empty values, scale, one-hot encode |
+| `boosting` | `HistGradientBoostingClassifier`, with the categories as categories, 100 iterations. No early stopping, because that sets apart a random piece of the training |
 
-De **vuistregel** neemt het historische annulatiepercentage, per hotel ×
-`market_segment` × klasse van `lead_time` (<60, 60–120, 120–240, 240+ dagen). Een groep met
-minder dan 30 boekingen krijgt het percentage van het hotel. Ze gebruikt alle historiek
-(`window_months: null`): op de validatie is dat de sterkere baseline (MAE 6,36 tegenover 6,65
-met de laatste 12 maanden). Een sterkere baseline maakt de poort strenger.
+The **rule of thumb** takes the historical cancellation rate, per hotel × `market_segment` × class of
+`lead_time` (<60, 60–120, 120–240, 240+ days). A group with fewer than 30 bookings gets the rate of the
+hotel. It uses all history (`window_months: null`): on the validation that is the stronger baseline
+(MAE 6.36 against 6.65 with the last 12 months). A stronger baseline makes the gate stricter.
 
-Alles wat iets leert uit de data zit ín de pijplijn, ook het groeperen van het land
-(`country_as_group` in `src/features.py`). Ruwe rijen uit het boekingssysteem gaan er dus
-rechtstreeks in.
+Everything that learns something from the data is inside the pipeline, including the grouping of the
+country (`country_as_group` in `src/features.py`). Raw rows from the booking system can therefore go
+straight in.
 
-### Wisselen van model
+### Switching model
 
-Eén sleutel in `configs/default.yaml`, en daarna opnieuw trainen:
+One key in `configs/default.yaml`, and then train again:
 
 ```yaml
 model:
   kind: boosting       # rule_of_thumb | logreg | boosting
 features:
-  use_country: false  # true: het land als PRT tegenover de rest
+  use_country: false  # true: the country as PRT against the rest
 ```
 
 ```bash
 python -m src.train
 ```
 
-`src.train` traint wat in de config staat, en schrijft het alleen weg als het door de poorten
-komt. `kind: rule_of_thumb` komt er dus nooit door: ze kan zichzelf niet verslaan. Om alle
-modellen te vergelijken, hoef je de config niet aan te passen: `python -m src.evaluate`
-draait ze allemaal, met en zonder land.
+`src.train` trains what is in the config, and only saves it if it passes the gates.
+`kind: rule_of_thumb` therefore never gets through: it cannot beat itself. To compare all models you do
+not have to change the config: `python -m src.evaluate` runs them all, with and without country.
 
-## Evaluatie per hotel-nacht
+## Evaluation per hotel night
 
-### Van kansen naar een advies
+### From probabilities to advice
 
-1. **Per nacht tellen.** Een boeking telt mee in elke nacht van haar verblijf. Per hotel-nacht
-   is het verwachte aantal annulaties de som van de kansen, en de variantie de som van
-   p × (1 − p). Het label blijft verankerd op de aankomst: dat is een vereenvoudiging, gemeten in
-   [docs/besliscontract.md](besliscontract.md). De eerste nachten van een periode delen hun
-   portefeuille met gasten die vóór de periode aankwamen; een nacht telt pas mee als minstens
-   95 % van haar boeking-nachten in de periode zit (`evaluation.min_coverage`). Zo vallen er 16 van
-   de 180 nachten op de validatie weg en 11 van de 306 op de test.
-2. **Spreidingsfactor.** Boekingen annuleren niet los van elkaar, want een groep annuleert
-   samen. De spreiding wordt daarom vermenigvuldigd met een factor per hotel en per model,
-   geschat op de validatie: de wortel uit het gemiddelde van (echt − verwacht)² / variantie,
-   met een minimum van 1. Voor boosting is dat 2,5 voor City en 1,5 voor Resort.
-3. **Advies k.** Het grootste aantal waarvoor P(minstens k annulaties) ≥ 0,80, met een
-   normale benadering. Er is geen maximum per nacht (`advice.max_share: null`); de
-   bescherming voor de gast is de zekerheid zelf. De risicogrens van 20 % begrenst het advies
-   niet tijdens het voorspellen: ze is het criterium waarmee de zekerheid op de validatie
-   gekozen is (`threshold()` in `src/research/experiments.py`), en wordt na de evaluatie gemeten.
-4. **Capaciteit.** De dataset zegt niet hoeveel kamers er zijn. Daarom het 99ste percentiel
-   van de bezette kamers per nacht in de training, uit alle uitgecheckte boekingen. City komt
-   op 226 kamers, Resort op 184. Een nacht telt als volgeboekt vanaf 95 % van de capaciteit.
-5. **Bedragen.** Elke kamer die echt vrijkomt en die je extra verkocht, levert r × adr op.
-   Elke gast te veel kost W × adr: die moet je doorverwijzen naar een ander hotel. Met r = 0,5
-   en W = 2 loont de k-de kamer zolang P(minstens k) ≥ W / (r + W) = 0,80. Daar komt de
-   drempel vandaan. Dit is een **europroxy**: ze klopt als de nacht op het beslismoment precies
-   volgeboekt is en elke extra kamer verkocht wordt. Zie
-   [docs/business_assumptions.md](business_assumptions.md).
+1. **Count per night.** A booking counts in every night of its stay. Per hotel night, the expected
+   number of cancellations is the sum of the probabilities, and the variance is the sum of p × (1 − p).
+   The label stays tied to the arrival: that is a simplification, measured in
+   [docs/besliscontract.md](besliscontract.md). The first nights of a period share their portfolio with
+   guests who arrived before the period; a night only counts if at least 95 % of its booking nights are
+   in the period (`evaluation.min_coverage`). That drops 16 of the 180 nights on the validation and 11
+   of the 306 on the test.
+2. **Spread factor.** Bookings do not cancel independently, because a group cancels together. The
+   spread is therefore multiplied by a factor per hotel and per model, estimated on the validation: the
+   square root of the mean of (real − expected)² / variance, with a minimum of 1. For boosting it is
+   2.5 for City and 1.5 for Resort.
+3. **Advice k.** The largest number for which P(at least k cancellations) ≥ 0.80, with a normal
+   approximation. There is no maximum per night (`advice.max_share: null`); the certainty itself
+   protects the guest. The risk limit of 20 % does not limit the advice while predicting: it is the
+   criterion used to choose the certainty on the validation (`threshold()` in
+   `src/research/experiments.py`), and it is measured after the evaluation.
+4. **Capacity.** The dataset does not say how many rooms there are. That is why it is the 99th
+   percentile of the occupied rooms per night in the training, from all bookings that checked out. City
+   comes to 226 rooms, Resort to 184. A night counts as fully booked from 95 % of the capacity.
+5. **Amounts.** Every room that really comes free and that you sold extra earns r × adr. Every guest
+   too many costs W × adr: you have to move that guest to another hotel. With r = 0.5 and W = 2, the
+   k-th room pays off as long as P(at least k) ≥ W / (r + W) = 0.80. That is where the threshold comes
+   from. This is a **euro proxy**: it is right if the night is exactly full on the decision date and
+   every extra room is sold. See [docs/business_assumptions.md](business_assumptions.md).
 
-Dezelfde functie (`with_advice()` in `src/nights.py`) geeft het advies in de evaluatie en in
-`src.predict`. Wat geëvalueerd wordt, is dus wat het hotel te zien krijgt.
+The same function (`with_advice()` in `src/nights.py`) gives the advice in the evaluation and in
+`src.predict`. What is evaluated is therefore what the hotel gets to see.
 
-### Resultaten
+### Results
 
-`python -m src.evaluate` schrijft alles naar `results/`: `evaluation.csv` (per model en per
-hotel, met de gevoeligheid voor r = 0,3 of W = 3), `groups.csv`, `profit_curve.csv`,
-`profit_curve.png` en `calibration.png`. `python -m src.research.experiments` voegt in `results/audit/` de
-vergelijkingen, de foutenanalyse en de gevoeligheid toe. Hieronder beide hotels samen.
+`python -m src.evaluate` writes everything to `results/`: `evaluation.csv` (per model and per hotel,
+with the sensitivity for r = 0.3 or W = 3), `groups.csv`, `profit_curve.csv`, `profit_curve.png` and
+`calibration.png`. `python -m src.research.experiments` adds the comparisons, the error analysis and
+the sensitivity in `results/audit/`. Below, both hotels together.
 
-Validatie (Q1 2017, 164 hotel-nachten, waarvan 30 volgeboekt). Hier wordt gekozen. "Te veel":
-aandeel nachten met minder annulaties dan k; de risicogrens is 20 %.
+Validation (Q1 2017, 164 hotel nights, of which 30 fully booked). The choice is made here. "Too many":
+share of nights with fewer cancellations than k; the risk limit is 20 %.
 
-| Model | MAE | voorspeld/echt | € per volgeboekte nacht | doorverwezen per volle nacht | te veel |
+| Model | MAE | predicted/real | € per fully booked night | guests moved per full night | too many |
 |---|---|---|---|---|---|
-| vuistregel | 6,36 | 1,11 | 328 | 2,23 | **23 %** |
-| logreg zonder land | 5,77 | 0,98 | 331 | 1,43 | 13 % |
-| **boosting zonder land** | **4,72** | 0,90 | **480** | 0,43 | 11 % |
-| logreg met land | 4,95 | 0,82 | 502 | 0,03 | 2 % |
-| boosting met land | 4,58 | 0,82 | 484 | 0,00 | 2 % |
+| rule of thumb | 6.36 | 1.11 | 328 | 2.23 | **23 %** |
+| logreg without country | 5.77 | 0.98 | 331 | 1.43 | 13 % |
+| **boosting without country** | **4.72** | 0.90 | **480** | 0.43 | 11 % |
+| logreg with country | 4.95 | 0.82 | 502 | 0.03 | 2 % |
+| boosting with country | 4.58 | 0.82 | 484 | 0.00 | 2 % |
 
-Test (april tot augustus 2017, 295 hotel-nachten, waarvan 199 volgeboekt, na hertrainen). Alleen
-gerapporteerd:
+Test (April to August 2017, 295 hotel nights, of which 199 fully booked, after retraining). Only
+reported:
 
-| Model | MAE | voorspeld/echt | € per volgeboekte nacht | doorverwezen per volle nacht | te veel |
+| Model | MAE | predicted/real | € per fully booked night | guests moved per full night | too many |
 |---|---|---|---|---|---|
-| vuistregel | 6,87 | 1,31 | 540 | 1,76 | **31 %** |
-| logreg zonder land | 5,35 | 1,04 | 671 | 0,32 | 9 % |
-| **boosting zonder land** | **5,11** | 1,07 | **715** | 0,54 | 16 % |
-| logreg met land | 5,12 | 0,87 | 582 | 0,04 | 2 % |
-| boosting met land | 5,39 | 1,01 | 700 | 0,23 | 9 % |
+| rule of thumb | 6.87 | 1.31 | 540 | 1.76 | **31 %** |
+| logreg without country | 5.35 | 1.04 | 671 | 0.32 | 9 % |
+| **boosting without country** | **5.11** | 1.07 | **715** | 0.54 | 16 % |
+| logreg with country | 5.12 | 0.87 | 582 | 0.04 | 2 % |
+| boosting with country | 5.39 | 1.01 | 700 | 0.23 | 9 % |
 
-"Te veel" is hier over beide hotels samen. Per hotel, voor boosting zonder land
-(`results/evaluation.csv`): City 6 % op de validatie en **22 % op de test**, Resort 16 % en
-10 %. Op de test gaat City dus over de risicogrens. Dat is gemeten, niet achteraf weggewerkt: de
-test kiest niets.
+"Too many" is over both hotels together here. Per hotel, for boosting without country
+(`results/evaluation.csv`): City 6 % on the validation and **22 % on the test**, Resort 16 % and 10 %.
+On the test, City is therefore over the risk limit. That was measured, and not polished away
+afterwards: nothing is chosen on the test.
 
-**Gekozen: boosting zonder land**, op de laagste MAE op de validatie van de modellen zonder land.
-Het is ook op de test het beste model zonder land. De modellen met land staan er ter
-vergelijking: waarom ze niet in aanmerking komen, staat in bevinding 1. Eerst had boosting 200
-iteraties (validatie 4,87). De AUC op de training lag veel hoger dan op de validatie (0,85
-tegenover 0,69); 100 iteraties is op de validatie aantoonbaar beter en is overgenomen. Eén ronde,
-geen zoektocht: zie de bewijskaart "Hyperparameters" in
-[docs/justification.md](justification.md).
+**Chosen: boosting without country**, on the lowest MAE on the validation of the models without
+country. It is also the best model without country on the test. The models with country are there for
+comparison: finding 1 explains why they are not candidates. At first boosting had 200 iterations
+(validation 4.87). The AUC on the training was much higher than on the validation (0.85 against 0.69);
+100 iterations is demonstrably better on the validation and was adopted. One round, not a search: see
+the evidence card "Hyperparameters" in [docs/justification.md](justification.md).
 
-| AUC | validatie | test |
+| AUC | validation | test |
 |---|---|---|
-| vuistregel | 0,557 | 0,613 |
-| logreg zonder land | 0,627 | 0,626 |
-| boosting zonder land | 0,695 | 0,647 |
+| rule of thumb | 0.557 | 0.613 |
+| logreg without country | 0.627 | 0.626 |
+| boosting without country | 0.695 | 0.647 |
 
-### De poorten vóór het wegschrijven
+### The gates before saving
 
-`python -m src.train` schrijft het model alleen weg als het **alle** poorten haalt, allemaal op de
-validatie (nooit op de test). Ze staan in `src/gates.py`; de grenzen in `configs/default.yaml`
-en `configs/benchmark.yaml`.
+`python -m src.train` only saves the model if it passes **all** gates, all on the validation (never on
+the test). They are in `src/gates.py`; the limits are in `configs/default.yaml` and
+`configs/benchmark.yaml`.
 
-| Soort | Poort | Waarom | Boosting |
+| Kind | Gate | Why | Boosting |
 |---|---|---|---|
-| ML | lagere MAE per hotel-nacht dan de vuistregel | anders heeft het model geen reden om te bestaan | 4,72 tegenover 6,36 |
-| ML | AUC minstens 0,60 (`minimum_auc`) | daaronder rangschikt het model nauwelijks beter dan toeval | 0,695 |
-| ML | per hotel voorspeld/echt tussen 0,8 en 1,25 (`gates.calibration_per_hotel`) | een som van kansen moet geijkt zijn, per hotel | |
-| beleid | per hotel hoogstens 20 % nachten met minder annulaties dan k (`advice.risk_limit`) | een gepoold gemiddelde kan één hotel verbergen | |
-| software | p95-latency van de kern voor één nacht binnen 1 000 ms | de softwaremetriek is een grens | |
-| software | modelbestand hoogstens 50 MB (`gates.max_model_mb`) | het image en het laden blijven klein | |
+| ML | lower MAE per hotel night than the rule of thumb | otherwise the model has no reason to exist | 4.72 against 6.36 |
+| ML | AUC of at least 0.60 (`minimum_auc`) | below that, the model hardly ranks better than chance | 0.695 |
+| ML | predicted/real between 0.8 and 1.25 per hotel (`gates.calibration_per_hotel`) | a sum of probabilities has to be calibrated, per hotel | |
+| policy | at most 20 % of the nights with fewer cancellations than k, per hotel (`advice.risk_limit`) | an average over both hotels can hide one hotel | |
+| software | p95 latency of the core for one night within 1,000 ms | the software metric is a limit | |
+| software | model file of at most 50 MB (`gates.max_model_mb`) | the image and the loading stay small | |
 
-Elke poort wordt gemeten en gelogd, ook als een eerdere al faalt: in de log en het manifest staat
-waarom een model niet weggeschreven werd. Haalt het ze allemaal, dan wordt het opnieuw getraind op
-de hertraining, één keer op de test gemeten, en weggeschreven. Naast `models/model.joblib` komt
-`models/advice.json`: de spreidingsfactor per hotel (van de validatie) en de capaciteit per hotel
-(van de training). Die heeft `src.predict` nodig voor k. `tests/test_gates.py` test de poorten,
-`tests/test_system.py` controleert dat een model dat ze niet haalt niets achterlaat.
+Every gate is measured and logged, even if an earlier one already fails: the log and the manifest say
+why a model was not saved. If the model passes them all, it is trained again on the retraining set,
+measured once on the test, and saved. Next to `models/model.joblib` comes `models/advice.json`: the
+spread factor per hotel (from the validation) and the capacity per hotel (from the training).
+`src.predict` needs those for k. `tests/test_gates.py` tests the gates, `tests/test_system.py` checks
+that a model that fails them leaves nothing behind.
 
-### Het manifest
+### The manifest
 
-Naast model en advies schrijft `src.train` `models/manifest.json`: run, commit, sha256 van de
-data, een hash van de config, de features, de trainperiode, de zekerheid, de versies van de
-bibliotheken en de sha256 van model en advies (`src/serving/manifest.py`). `src.predict` stopt met een
-duidelijke melding als het model- of adviesbestand niet van die run is, of als de config sinds het
-trainen anders beslist (features, label, split, advies of model). Een andere winstcurve of
-gevoeligheidsanalyse mag wel. Getest in `tests/test_system.py`, ook met een bewust verwisseld
-advies.
+Next to the model and the advice, `src.train` writes `models/manifest.json`: run, commit, sha256 of the
+data, a hash of the config, the features, the training period, the certainty, the versions of the
+libraries, and the sha256 of model and advice (`src/serving/manifest.py`). `src.predict` stops with a
+clear message if the model or advice file is not from that run, or if the config decides differently
+since the training (features, label, split, advice or model). Another profit curve or sensitivity
+analysis is allowed. Tested in `tests/test_system.py`, also with an advice file that was swapped on
+purpose.
 
-## Bevindingen
+## Findings
 
-### 1. Het land is waarschijnlijk een lek. Daarom staat het uit
+### 1. The country is probably a leak. That is why it is off
 
-In het voorstel stond het land als feature, gegroepeerd tot PRT tegenover de rest. Het doet
-de AUC met 0,08 stijgen (boosting 0,695 → 0,777), en in de lekcontrole is het de sterkste
-kolom na het label zelf. Dat is te mooi om het zonder controle te geloven. Als het land pas bij
-het inchecken ingevuld wordt, en anders op Portugal blijft staan, dan vertelt het niet waar de
-gast vandaan komt, maar of hij is komen opdagen. Dat is het label zelf.
+The proposal had the country as a feature, grouped into PRT against the rest. It raises the AUC by
+0.08 (boosting 0.695 → 0.777), and in the leak check it is the strongest column after the label
+itself. That is too good to believe without checking. If the country is only filled in at check-in,
+and stays on Portugal otherwise, it does not tell where the guest comes from but whether the guest
+showed up. That is the label itself.
 
-Wat de data zegt, voor de boekingen die actief zijn op het beslismoment:
+What the data says, for the bookings that are active on the decision date:
 
-| | aandeel PRT |
+| | share PRT |
 |---|---|
-| uitgecheckt | 18 % |
-| geannuleerd na het beslismoment | 52 % |
+| checked out | 18 % |
+| cancelled after the decision date | 52 % |
 | no-show | 63 % |
 
-- Een no-show is nooit aangekomen, en is toch voor 63 % Portugees.
-- Van de geannuleerde groepsboekingen is 99 % Portugees, van de uitgecheckte 26 %.
-  Groepsboekingen van buiten Portugal annuleren 0,2 % van de tijd.
-- Hetzelfde patroon bij Offline TA/TO (89 % tegenover 20 %) en Corporate (94 % tegenover
-  52 %). Bij Online TA, waar de gast zelf boekt, is het veel zwakker (29 % tegenover 12 %).
-- 14 176 van de 14 587 Non Refund-boekingen zijn Portugees, en 99,4 % daarvan is geannuleerd.
-  Dat past bij hetzelfde mechanisme.
+- A no-show never arrived, and is still Portuguese in 63 % of the cases.
+- Of the cancelled group bookings, 99 % is Portuguese, of those that checked out 26 %. Group bookings
+  from outside Portugal cancel 0.2 % of the time.
+- The same pattern holds for Offline TA/TO (89 % against 20 %) and Corporate (94 % against 52 %). For
+  Online TA, where the guests book themselves, it is much weaker (29 % against 12 %).
+- 14,176 of the 14,587 Non Refund bookings are Portuguese, and 99.4 % of those is cancelled. That fits
+  the same mechanism.
 
-Dat is geen bewijs, want het boekingssysteem zelf kan je niet bevragen. Maar alle signalen
-wijzen dezelfde kant op, en een lek kost meer dan een feature die je mist. Daarom staat
-`use_country` op `false`. Met `true` kan je het model met land nog altijd vergelijken.
+This is not proof, because the booking system itself cannot be questioned. But all signals point the
+same way, and a leak costs more than a feature you miss. That is why `use_country` is `false`. With
+`true` you can still compare the model with country.
 
-Op de MAE per hotel-nacht helpt het land trouwens weinig: op de validatie 4,58 tegenover 4,72,
-op de test zelfs slechter (5,39 tegenover 5,11).
+On the MAE per hotel night, the country helps little anyway: 4.58 against 4.72 on the validation, and
+on the test it is even worse (5.39 against 5.11).
 
-### 2. De controle per groep (PRT tegenover de rest) is zelf aangetast
+### 2. The check per group (PRT against the rest) is affected itself
 
-Voorspeld/echt aantal annulaties per groep:
+Predicted/real number of cancellations per group:
 
-| Model | PRT validatie | rest validatie | PRT test | rest test |
+| Model | PRT validation | rest validation | PRT test | rest test |
 |---|---|---|---|---|
-| vuistregel | 0,53 | 1,31 | 0,45 | 1,86 |
-| boosting zonder land | 0,37 | 1,13 | 0,32 | 1,58 |
-| boosting met land | 0,85 | 0,76 | 0,71 | 1,25 |
+| rule of thumb | 0.53 | 1.31 | 0.45 | 1.86 |
+| boosting without country | 0.37 | 1.13 | 0.32 | 1.58 |
+| boosting with country | 0.85 | 0.76 | 0.71 | 1.25 |
 
-Zonder land onderschat elk model de Portugese boekingen sterk en overschat het de rest. Als
-bevinding 1 klopt, is dat geen eerlijkheidsprobleem van het model, maar van de groepsindeling:
-"Portugees" betekent dan deels "is niet komen opdagen". Een eerlijke controle per groep
-vraagt een land dat bij het boeken gekend is. Die kolom bestaat niet in deze export.
+Without country, every model strongly underestimates the Portuguese bookings and overestimates the
+rest. If finding 1 is right, that is not a fairness problem of the model but of the grouping:
+"Portuguese" then partly means "did not show up". A fair check per group needs a country that is known
+at booking. That column does not exist in this export.
 
-**Kijkt het model via een omweg toch naar het land?** Segment en agent hangen samen met het land.
-Bij wie uitcheckte, is 12 % van Online TA Portugees en 52 % van Corporate, en uit segment of agent
-alleen raad je PRT met een AUC van ongeveer 0,70 (notebook, sectie 9). Het land weglaten maakt
-het model dus niet blind voor het land. Toch volgt het model het land niet: het geeft een
-Portugese boeking op de validatie gemiddeld 12,2 % kans, de rest 15,2 %, terwijl de Portugese
-boekingen 32,7 % annuleren en de rest 13,4 %. De onderschatting van PRT komt dus niet van een
-omweg via segment of agent, maar van de groep zelf. Binnen één agent zie je dat het scherpst:
-bij agent 28 is 7 % van wie uitcheckte Portugees, en 100 % van wie annuleerde. Dat steunt ook
-bevinding 1. Voor een eerlijke controle later volstaat het land weglaten niet: die moet ook
-nagaan wat segment en agent per land doen.
+**Does the model still look at the country through a detour?** Segment and agent are related to the
+country. Of the guests who checked out, 12 % of Online TA is Portuguese and 52 % of Corporate, and from
+segment or agent alone you can guess PRT with an AUC of about 0.70 (notebook, section 9). Leaving out
+the country therefore does not make the model blind to it. Still, the model does not follow the
+country: on the validation it gives a Portuguese booking a probability of 12.2 % on average and the
+rest 15.2 %, while 32.7 % of the Portuguese bookings cancel and 13.4 % of the rest. So the
+underestimation of PRT does not come from a detour through segment or agent, but from the group itself.
+It shows most clearly within one agent: for agent 28, 7 % of the guests who checked out is Portuguese,
+and 100 % of those who cancelled. That also supports finding 1. For a fair check later, leaving out the
+country is not enough: it also has to look at what segment and agent do per country.
 
-### 3. Het maximum verborg wat het model waard is. Het is weggehaald
+### 3. The maximum hid what the model is worth. It was removed
 
-In deel 1 mocht het hotel nooit meer dan 5 % van de capaciteit overboeken. Met dat maximum
-haalden alle modellen ongeveer hetzelfde: op de test 638 € per volgeboekte nacht voor de
-vuistregel, 633 € voor boosting. Dat kwam niet door het model. In City raakte het advies op 98 %
-van de testnachten het maximum van 11 kamers, voor elk model. Dan beslist het maximum, niet het
-model.
+In part 1 the hotel could never overbook more than 5 % of its capacity. With that maximum, all models
+earned about the same: on the test 638 € per fully booked night for the rule of thumb, 633 € for
+boosting. That was not because of the model. In City, the advice reached the maximum of 11 rooms on
+98 % of the test nights, for every model. Then the maximum decides, not the model.
 
-Dezelfde beslisregel, met en zonder maximum, en met en zonder spreidingsfactor
+The same decision rule, with and without a maximum, and with and without the spread factor
 (`results/audit/without_brake.csv`):
 
-| € per volle nacht | validatie | test | te veel (test) | doorverwezen per volle nacht, test |
+| € per full night | validation | test | too many (test) | guests moved per full night, test |
 |---|---|---|---|---|
-| vuistregel, max 5 % | 352 | 638 | 5 % | 0,10 |
-| boosting, max 5 % | 357 | 633 | 5 % | 0,09 |
-| vuistregel, geen maximum | 328 | 540 | **31 %** | 1,76 |
-| logreg, geen maximum | 331 | 671 | 9 % | 0,32 |
-| **boosting, geen maximum** | **480** | **715** | 16 % | 0,54 |
-| boosting, geen maximum, geen spreidingsfactor | 466 | 518 | **33 %** | 1,88 |
+| rule of thumb, max 5 % | 352 | 638 | 5 % | 0.10 |
+| boosting, max 5 % | 357 | 633 | 5 % | 0.09 |
+| rule of thumb, no maximum | 328 | 540 | **31 %** | 1.76 |
+| logreg, no maximum | 331 | 671 | 9 % | 0.32 |
+| **boosting, no maximum** | **480** | **715** | 16 % | 0.54 |
+| boosting, no maximum, no spread factor | 466 | 518 | **33 %** | 1.88 |
 
-- **Zonder maximum is boosting duidelijk het beste**, ook in euro's: +152 € per volle nacht
-  tegenover de vuistregel op de validatie, +175 € op de test. Het betere voorspellen vertaalt zich
-  in geld zodra het niet afgetopt wordt.
-- **De vuistregel kan niet zonder maximum.** Ze overschat het aantal annulaties en adviseert op
-  31 % van de testnachten te veel kamers, boven de risicogrens van 20 %. Het maximum verborg die
-  fout.
-- **De spreidingsfactor remt niet, ze beschermt.** Zonder factor zakt boosting op de test van 715
-  naar 518 € en gaat het over de risicogrens. Ook binnen de validatie (afstemmen op januari en
-  februari, meten op maart) blijft het zonder factor niet binnen de grens (36 %), met factor wel
-  (19 %).
+- **Without a maximum, boosting is clearly the best**, in euros too: +152 € per full night compared
+  with the rule of thumb on the validation, +175 € on the test. The better prediction turns into money
+  as soon as it is no longer cut off.
+- **The rule of thumb needs a maximum.** It overestimates the number of cancellations and advises too
+  many rooms on 31 % of the test nights, over the risk limit of 20 %. The maximum hid that error.
+- **The spread factor does not hold back, it protects.** Without the factor, boosting drops from 715 to
+  518 € on the test and goes over the risk limit. Within the validation too (tuning on January and
+  February, measuring on March), it does not stay within the limit without the factor (36 %), and it
+  does with the factor (19 %).
 
-**Daarom is het maximum weggehaald** (`advice.max_share: null`) en is het model opnieuw
-getraind. Het advies wordt nu begrensd door de zekerheid van 0,80, niet door een vast aantal
-kamers. De risicogrens is het criterium waartegen die zekerheid op de validatie gekozen is; ze
-grijpt niet in bij het voorspellen. De prijs: op de test worden 0,54 gasten per volle nacht
-doorverwezen in plaats van 0,09, in City 0,86. Dat zit in de europroxy (W = 2 × adr per gast).
-Gepoold blijft het binnen de risicogrens (16 %), maar City alleen gaat er op de test over
-(22 %). Wil het hotel toch een maximum, dan volstaat `max_share` in de config;
-`results/audit/maximum.csv` toont wat 5, 7,5 en 10 % kosten.
+**That is why the maximum was removed** (`advice.max_share: null`) and the model was trained again. The
+advice is now limited by the certainty of 0.80, not by a fixed number of rooms. The risk limit is the
+criterion against which that certainty was chosen on the validation; it does not step in while
+predicting. The price: on the test, 0.54 guests per full night are moved to another hotel instead of
+0.09, in City 0.86. The euro proxy includes that (W = 2 × adr per guest). Over both hotels together it
+stays within the risk limit (16 %), but City alone goes over it on the test (22 %). If the hotel still
+wants a maximum, `max_share` in the config is enough; `results/audit/maximum.csv` shows what 5, 7.5 and
+10 % cost.
 
-### 4. De winstcurve: 0,80 blijft, ook zonder maximum
+### 4. The profit curve: 0.80 stays, also without a maximum
 
-![Winstcurve](../results/profit_curve.png)
+![Profit curve](../results/profit_curve.png)
 
-| Model | top validatie | top test |
+| Model | peak validation | peak test |
 |---|---|---|
-| vuistregel | 0,925 | 0,875 |
-| logreg | 0,875 | 0,75 |
-| boosting | 0,725 | 0,825 |
+| rule of thumb | 0.925 | 0.875 |
+| logreg | 0.875 | 0.75 |
+| boosting | 0.725 | 0.825 |
 
-Zonder maximum is de curve van boosting niet meer vlak: onder 0,70 gaat het advies op de
-validatie over de risicogrens (meer dan 20 % van de nachten te veel) en zakt de winst snel. Boven
-0,85 zakt ze ook. De zekerheid volgt uit de bedragen (W / (r + W) = 0,80), en wordt alleen
-vervangen als een andere op de validatie binnen de risicogrens blijft én aantoonbaar meer
-oplevert. 0,725 haalt 13,9 € meer per volle nacht, met een 90 %-bootstrapinterval van −34,9 tot
-+56,6 €: niet aantoonbaar. 0,80 blijft (`results/audit/threshold.csv`). Het punt wordt niet op
-de test gekozen.
+Without a maximum, the curve of boosting is no longer flat: below 0.70, the advice goes over the risk
+limit on the validation (too many on more than 20 % of the nights) and the profit drops quickly. Above
+0.85 it drops too. The certainty follows from the amounts (W / (r + W) = 0.80), and is only replaced if
+another one stays within the risk limit on the validation and also demonstrably earns more. 0.725 earns
+13.9 € more per full night, with a 90 % bootstrap interval of −34.9 to +56.6 €: not demonstrable. 0.80
+stays (`results/audit/threshold.csv`). The point is not chosen on the test.
 
-### 5. IJking: ruwweg juist, met ruis
+### 5. Calibration: roughly right, with noise
 
-![IJking](../results/calibration.png)
+![Calibration](../results/calibration.png)
 
-Elk punt is een tiende van de validatie, ongeveer 440 boekingen. Logreg en boosting volgen de
-diagonaal ruwweg tussen 5 en 30 %, met uitschieters. Logreg is bovenaan te zeker: in de
-hoogste tiende voorspelt het 37 % en annuleert 20 %. De vuistregel heeft maar een handvol
-verschillende kansen en volgt de diagonaal het slechtst. In totaal onderschat boosting het
-aantal annulaties per nacht op de validatie met 10 % en overschat het op de test met 7 %. Dat
-de fout van teken wisselt tussen winter en zomer, wijst eerder op het seizoen dan op de
-ijking. Per maand is dat duidelijk: in City −8,3 annulaties per nacht in januari, +6,4 in juni
-(`results/audit/segment_night.csv`). Een korter trainingsvenster (12 maanden), herijken per
-hotel en elke maand hertrainen zijn getest en afgewezen (`experiments.csv`, `dispersion.csv`,
-`retraining.csv`). Elke maand hertrainen maakt de bias kleiner, maar de MAE op de validatie
-aantoonbaar groter: 5,04 tegenover 4,72 (interval van het verschil +0,09 tot +0,59).
+Each point is a tenth of the validation, about 440 bookings. Logreg and boosting roughly follow the
+diagonal between 5 and 30 %, with outliers. Logreg is too confident at the top: in the highest tenth it
+predicts 37 % and 20 % cancels. The rule of thumb has only a handful of different probabilities and
+follows the diagonal worst. In total, boosting underestimates the number of cancellations per night by
+10 % on the validation and overestimates it by 7 % on the test. That the error changes sign between
+winter and summer points to the season rather than to the calibration. Per month that is clear: in City
+−8.3 cancellations per night in January, +6.4 in June (`results/audit/segment_night.csv`). A shorter
+training window (12 months), recalibrating per hotel and retraining every month were tested and
+rejected (`experiments.csv`, `dispersion.csv`, `retraining.csv`). Retraining every month makes the bias
+smaller, but the MAE on the validation demonstrably larger: 5.04 against 4.72 (interval of the
+difference +0.09 to +0.59).
 
-### 6. `adr` is het geboekte tarief, ook bij een annulatie
+### 6. `adr` is the booked rate, also for a cancellation
 
-`adr` is volgens de bron de som van de verblijfstransacties gedeeld door het aantal nachten. Bij
-wie uitcheckte, kan dat dus herrekend zijn na het verblijf. Als het hotel de prijs van een
-annulatie op 0 zou zetten of anders zou invullen, verraadt `adr` de afloop, zoals het land.
-De controle in het notebook (sectie 10):
+According to the source, `adr` is the sum of the transactions of the stay divided by the number of
+nights. For guests who checked out, it may therefore have been recalculated after the stay. If the
+hotel set the price of a cancellation to 0 or filled it in differently, `adr` would give away the
+outcome, as the country does. The check in the notebook (section 10):
 
-- adr van 0 of minder komt bij annulaties minder voor (0,4 %) dan bij wie uitcheckte (2,3 %)
-- per hotel liggen de medianen minder dan 2 € uit elkaar, en per maand volgen beide het seizoen
-- binnen hetzelfde hotel, dezelfde maand, segment en kamertype is de mediaan voor beide 1,00
-- annulaties hebben vaker een rond bedrag (48 tegenover 42 %). Met adr afgerond op de euro is
-  de AUC 0,696 in plaats van 0,695 en de MAE 4,64 in plaats van 4,72: het model haalt er niets uit
+- an adr of 0 or less is less common for cancellations (0.4 %) than for guests who checked out (2.3 %)
+- per hotel the medians are less than 2 € apart, and per month both follow the season
+- within the same hotel, month, segment and room type, the median is 1.00 for both
+- cancellations more often have a round amount (48 against 42 %). With adr rounded to the euro, the AUC
+  is 0.696 instead of 0.695 and the MAE 4.64 instead of 4.72: the model gains nothing from it
 
-`adr` blijft dus een feature. Zonder adr is de MAE ook 4,72: weglaten is niet aantoonbaar beter
-(met 200 iteraties hielp adr wel: 4,87 tegenover 5,08).
+So `adr` stays a feature. Without adr the MAE is also 4.72: leaving it out is not demonstrably better
+(with 200 iterations adr did help: 4.87 against 5.08).
 
-## Grenzen
+## Limitations
 
-Wat dit project niet doet, of vereenvoudigt:
+What this project does not do, or simplifies:
 
-- **Het label hangt aan de aankomst** (contract A), niet aan elke nacht. Voor de latere nachten
-  van een lang verblijf beslist het model met informatie van iets vroeger dan nodig. Per nacht
-  scheelt het echte aantal annulaties gemiddeld 1,0 à 1,6 met een nachtgebonden contract
+- **The label is tied to the arrival** (contract A), not to each night. For the later nights of a long
+  stay, the model decides with information from slightly earlier than necessary. Per night, the real
+  number of cancellations differs by 1.0 to 1.6 on average from a contract per night
   ([docs/besliscontract.md](besliscontract.md)).
-- **De euro's zijn een proxy.** Ze kloppen als de nacht op het beslismoment precies volgeboekt
-  is en elke extra kamer verkocht wordt. "Volgeboekt" is achteraf gemeten, niet op het
-  beslismoment ([docs/business_assumptions.md](business_assumptions.md)).
-- **De capaciteit is geschat.** De dataset zegt niet hoeveel kamers er zijn. Kamers die nooit
-  verkocht werden, zie je niet.
-- **De zekerheid van 0,80 is nominaal.** Gemeten komen er op 11 % (validatie) en 16 % (test) van
-  de nachten minder kamers vrij dan k, binnen de belofte van 20 %.
-- **Geen maximum per nacht.** Het advies wordt alleen begrensd door de zekerheid. Of het hotel
-  0,54 doorverwezen gasten per volle nacht aanvaardt, is aan de revenue manager.
-- **Features zoals ze in de export staan.** 20 % van de actieve boekingen werd ooit gewijzigd, en
-  wanneer staat niet in de export. Hun waarde op het beslismoment kan anders geweest zijn
+- **The euros are a proxy.** They are right if the night is exactly full on the decision date and every
+  extra room is sold. "Fully booked" is measured afterwards, not on the decision date
+  ([docs/business_assumptions.md](business_assumptions.md)).
+- **The capacity is estimated.** The dataset does not say how many rooms there are. Rooms that were
+  never sold do not show up.
+- **The certainty of 0.80 is nominal.** Measured, fewer rooms than k come free on 11 % (validation) and
+  16 % (test) of the nights, within the promise of 20 %.
+- **No maximum per night.** Only the certainty limits the advice. Whether the hotel accepts 0.54 guests
+  moved per full night is up to the revenue manager.
+- **Features as they are in the export.** 20 % of the active bookings was changed at some point, and
+  the export does not say when. Their value on the decision date may have been different
   ([docs/feature_beschikbaarheid.csv](feature_beschikbaarheid.csv)).
-- **De validatie is laagseizoen.** 30 volgeboekte nachten zijn weinig om de euro's op te
-  vergelijken. Daarom wordt gekozen op de MAE (164 hotel-nachten) en volgt de drempel uit de
-  bedragen.
-- **Seizoensbias.** De fout wisselt van teken tussen winter en zomer. Met twee jaar data is dat
-  binnen dit project niet op te lossen; een korter venster, herijken, elke maand hertrainen, weging
-  met herijking en een zekerheid per hotel zijn getest en afgewezen. Het risico per hotel en per
-  maand gaat er soms over de grens (Resort maart 2017: 39 %); dat bewaakt de monitoring
-  ([docs/justification.md](justification.md), sectie 13).
-- **Segment en agent wijzen naar het land.** Ze blijven features, want ze zijn bij het boeken
-  gekend, maar zo ziet het model het land deels toch. Een eerlijke controle per land kan pas met
-  een land dat bij het boeken ingevuld is.
-- **`adr` van wie uitcheckte is mogelijk herrekend** na het verblijf. Het model leert dus van een
-  prijs die licht kan afwijken van wat er op het beslismoment in het boekingssysteem stond.
-- **Shadow mode is een protocol, geen meting.** De keten draait (API, batchjob, monitoring, replay
-  over de testperiode), maar de boekingsstand op het beslismoment en de beslissing van de revenue
-  manager moeten van een hotel komen ([docs/shadow_protocol.md](shadow_protocol.md)).
+- **The validation is low season.** 30 fully booked nights are few to compare the euros on. That is why
+  the choice is made on the MAE (164 hotel nights) and the threshold follows from the amounts.
+- **Seasonal bias.** The error changes sign between winter and summer. With two years of data, this
+  project cannot solve that; a shorter window, recalibration, retraining every month, weighting with
+  recalibration and a certainty per hotel were tested and rejected. The risk per hotel and per month
+  sometimes goes over the limit (Resort March 2017: 39 %); the monitoring watches that
+  ([docs/justification.md](justification.md), section 13).
+- **Segment and agent point to the country.** They stay features, because they are known at booking,
+  but this way the model still partly sees the country. A fair check per country needs a country that
+  is filled in at booking.
+- **`adr` of guests who checked out may have been recalculated** after the stay. The model therefore
+  learns from a price that can differ slightly from what the booking system showed on the decision
+  date.
+- **Shadow mode is a protocol, not a measurement.** The chain runs (API, batch job, monitoring, replay
+  over the test period), but the state of the bookings on the decision date and the decision of the
+  revenue manager have to come from a hotel ([docs/shadow_protocol.md](shadow_protocol.md)).

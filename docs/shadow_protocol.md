@@ -1,57 +1,58 @@
-# Shadow-evaluatie: hoe de echte waarde gemeten zou worden
+# Shadow evaluation: how the real value would be measured
 
-De europroxy en de scenario's ([business_roi.md](business_roi.md)) blijven ramingen: de dataset
-zegt niet hoe vol een nacht op het beslismoment was, of een extra kamer ook verkocht werd, en hoe
-lang de revenue manager nu over een beslissing doet. Dat kan alleen in de praktijk gemeten worden,
-zonder risico voor de gast: in **shadow mode** (les 06 p. 24). Het model adviseert, het advies
-wordt gelogd, de mens beslist zoals altijd.
+The euro proxy and the scenarios ([business_roi.md](business_roi.md)) remain estimates: the dataset
+does not say how full a night was on the decision date, whether an extra room was really sold, and how
+long the revenue manager now takes for a decision. Only practice can show that, without risk for the
+guest: in **shadow mode** (lesson 06 p. 24). The model advises, the advice is logged, the human decides
+as always.
 
-## Opzet: acht weken, beide hotels
+## Setup: eight weeks, both hotels
 
-| Wat | Hoe |
+| What | How |
 |---|---|
-| Elke ochtend | de export van de actieve boekingen gaat naar `POST /advice` (of de dagelijkse batch, `compose.yaml`, profiel `job`), met `as_of` = vandaag en `night` = vandaag + 30 |
-| Gelogd per hotel-nacht | het advies k, het verwachte aantal, de uitgesloten boekingen, `run_id` en latency (JSON-log van de API) |
-| De revenue manager noteert | in een vast formulier (CSV, één rij per hotel-nacht): eigen aantal extra verkochte kamers, de boekingsstand op het beslismoment (geboekte kamers), en hoeveel minuten de beslissing kostte |
-| Na de nacht | uit het boekingssysteem: het echte aantal annulaties en no-shows, hoeveel extra kamers echt verkocht werden, en hoeveel gasten doorverwezen werden |
+| Every morning | the export of the active bookings goes to `POST /advice` (or the daily batch, `compose.yaml`, profile `job`), with `as_of` = today and `night` = today + 30 |
+| Logged per hotel night | the advice k, the expected number, the excluded bookings, `run_id` and latency (JSON log of the API) |
+| The revenue manager notes | in a fixed form (CSV, one row per hotel night): their own number of extra rooms sold, the state of the bookings on the decision date (rooms booked), and how many minutes the decision took |
+| After the night | from the booking system: the real number of cancellations and no-shows, how many extra rooms were really sold, and how many guests had to move to another hotel |
 
-Meetformulier (`shadow/formulier.csv`):
+The form (`shadow/form.csv`):
 
 ```
-date_decision,nacht,hotel,booked_on_T,k_mens,minuten,opmerking
+decision_date,night,hotel,booked_on_T,k_human,minutes,remark
 2027-03-01,2027-03-31,City Hotel,224,6,12,
 ```
 
-## Wat het meet
+## What it measures
 
-| Vraag | Metriek | Waarom het nu ontbreekt |
+| Question | Metric | Why it is missing now |
 |---|---|---|
-| Hoe vaak is een nacht op T echt vol? | aandeel nachten met booked_on_T ≥ capaciteit | de dataset kent de boekingsstand op T niet; de scenario's tonen dat de waarde daarvan afhangt |
-| Doet het model het beter dan de mens? | € per volle nacht met `profit_physical()` voor k_model en k_mens, op dezelfde nachten | nu vergeleken met een nagebootste vuistregel, niet met de echte beslissing |
-| Wordt een extra kamer verkocht? | extra verkocht / k | de verkoopkans is nu een aanname (0,5 tot 1) |
-| Tijdswinst | minuten per beslissing, voor en na | niet gemeten |
-| Risico per hotel en per maand | te veel per hotel per vier weken (`python -m src.serving.monitoring labels`) | gemeten op de geschiedenis, niet in productie |
+| How often is a night really full on T? | share of nights with booked_on_T ≥ capacity | the dataset does not know the state of the bookings on T; the scenarios show that the value depends on it |
+| Does the model do better than the human? | € per full night with `profit_physical()` for k_model and k_human, on the same nights | now compared with an imitated rule of thumb, not with the real decision |
+| Is an extra room sold? | extra sold / k | the sale probability is now an assumption (0.5 to 1) |
+| Time saved | minutes per decision, before and after | not measured |
+| Risk per hotel and per month | too many per hotel per four weeks (`python -m src.serving.monitoring labels`) | measured on the history, not in production |
 
-## Stopregel
+## Stop rule
 
-De shadow-periode stopt vroeger, en het model gaat terug naar de tekentafel, als:
+The shadow period stops early, and the model goes back to the drawing board, if:
 
-- het aandeel nachten met te veel kamers in een hotel over vier weken boven 20 % komt (de
-  risicogrens, `advice.risk_limit`), of
-- de API meer dan één ochtend geen advies levert (latency of fouten, zie de monitoring).
+- the share of nights with too many rooms in one hotel goes over 20 % in four weeks (the risk limit,
+  `advice.risk_limit`), or
+- the API gives no advice on more than one morning (latency or errors, see the monitoring).
 
-## Analyseplan
+## Analysis plan
 
-1. Gepaarde vergelijking per hotel-nacht: € model − € mens, met een blokbootstrap van 7 dagen
-   (dezelfde methode als in `src/research/robustness.py`), alleen voor nachten die op T vol waren.
-2. Verkoopkans en aandeel volle nachten invullen in `src/research/business.py`: van scenario naar meting.
-3. ROI opnieuw berekenen met de gemeten tijdswinst in plaats van aangenomen beheeruren.
-4. Pas als het interval van stap 1 boven 0 ligt én de stopregel nooit gevuurd heeft: het advies
-   uit shadow mode halen (AI-assistentie, les 06 p. 24). Volledige automatisering blijft uitgesloten.
+1. Paired comparison per hotel night: € model − € human, with a block bootstrap of 7 days (the same
+   method as in `src/research/robustness.py`), only for nights that were full on T.
+2. Fill in the sale probability and the share of full nights in `src/research/business.py`: from
+   scenario to measurement.
+3. Calculate the ROI again with the measured time saved instead of assumed maintenance hours.
+4. Only if the interval of step 1 is above 0 and the stop rule never fired: take the advice out of
+   shadow mode (AI assistance, lesson 06 p. 24). Full automation remains excluded.
 
-## Wat er al draait
+## What already runs
 
-`python -m benchmarks.replay` speelt de testperiode na alsof elke ochtend een verzoek kwam: 153
-nachten, 0 fouten, p95 127 ms (`results/business/replay.csv`). De monitoring draait op die
-replay (`results/monitoring/`). Wat ontbreekt, zijn alleen de gegevens die een hotel moet
-aanleveren: de boekingsstand op T, wat de mens besliste, en de tijd.
+`python -m benchmarks.replay` replays the test period as if a request came every morning: 153 nights,
+0 errors, p95 127 ms (`results/business/replay.csv`). The monitoring runs on that replay
+(`results/monitoring/`). Only the data that a hotel has to provide is missing: the state of the
+bookings on T, what the human decided, and the time.

@@ -1,19 +1,19 @@
-# Taak 3.9 (E7). Vastgelegd vóór de meting.
+# E7. Recorded before the measurement.
 hypothesis: >
-  De export toont alleen de laatste waarde van features die na het beslismoment konden wijzigen.
-  Als de MAE nauwelijks verandert zonder die features, hangt de conclusie er niet van af.
-baseline: "S0: de huidige features"
+  The export only shows the last value of features that could change after the decision date. If the MAE
+  hardly changes without those features, the conclusion does not depend on them.
+baseline: "S0: the current features"
 alternatives:
-  - "S1 conservatief: zonder adults, children, babies, previous_*, meal, reserved_room_type, customer_type"
-  - "S2a zonder previous_*"
-  - "S2b zonder verblijfsduur als feature"
-  - "S2c zonder customer_type"
-  - "S2d zonder adr"
+  - "S1 conservative: without adults, children, babies, previous_*, meal, reserved_room_type, customer_type"
+  - "S2a without previous_*"
+  - "S2b without length of stay as a feature"
+  - "S2c without customer_type"
+  - "S2d without adr"
 metrics:
-  ml: "MAE, bias, AUC, Brier (validatie)"
-  software: "p95 van de kern"
-  business: "€ per volle nacht, te veel"
+  ml: "MAE, bias, AUC, Brier (validation)"
+  software: "p95 of the core"
+  business: "€ per full night, too many"
 decision_rule: >
-  Geen automatische vervanging. Ligt S1 binnen het 90 %-interval van S0 (blokbootstrap, 7 dagen),
-  dan is de conclusie robuust voor de beschikbaarheid van features; zo niet, dan wordt het als risico
-  vermeld. Dit bewijst niet dat er geen lek is.
+  No automatic replacement. If S1 is within the 90 % interval of S0 (block bootstrap, 7 days), the
+  conclusion is robust to the availability of features; if not, it is mentioned as a risk. This does not
+  prove that there is no leak.

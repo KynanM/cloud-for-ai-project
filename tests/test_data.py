@@ -1,7 +1,7 @@
-"""Test de data, niet alleen de code. Garbage in, garbage out.
+"""Test the data, not only the code. Garbage in, garbage out.
 
-Elke test hieronder neemt de echte data, maakt er bewust iets aan stuk, en controleert dat
-het schema het tegenhoudt. Een schema dat alles doorlaat, is geen schema.
+Every test below takes the real data, breaks something on purpose, and checks that the schema stops
+it. A schema that lets everything through is not a schema.
 """
 
 import pandas as pd
@@ -14,40 +14,42 @@ from src.data import InvalidDataError, load_data, validate
 LABEL_COLUMNS = ["reservation_status", "reservation_status_date"]
 
 
-def test_echte_data_is_geldig(raw):
+def test_real_data_is_valid(raw):
     schema.TRAINING.validate(raw)
 
 
-def test_hernoemde_kolom_wordt_geweigerd(raw):
+def test_renamed_column_is_refused(raw):
     broken = raw.rename(columns={"adr": "adr_eur"})
     with pytest.raises(pandera.errors.SchemaError):
         schema.TRAINING.validate(broken)
 
 
-def test_prijs_in_cent_wordt_geweigerd(raw):
-    # Het stilste soort fout: de kolom bestaat nog, het type klopt nog, de eenheid niet.
+def test_price_in_cents_is_refused(raw):
+    # The quietest kind of error: the column still exists, the type is still right, the unit is
+    # not.
     broken = raw.assign(adr=raw["adr"] * 100)
     with pytest.raises(pandera.errors.SchemaError):
         schema.TRAINING.validate(broken)
 
 
-def test_lead_time_in_weken_wordt_geweigerd(raw):
-    # Per rij valt dit niet op: elke waarde blijft tussen 0 en drie jaar. De mediaan wel.
+def test_lead_time_in_weeks_is_refused(raw):
+    # Per row this does not show: every value stays between 0 and three years. The median does show
+    # it.
     broken = raw.assign(lead_time=raw["lead_time"] // 7)
     with pytest.raises(pandera.errors.SchemaError):
         schema.TRAINING.validate(broken)
 
 
 @pytest.mark.parametrize("status", ["Canceled", "Check-Out"])
-def test_iedereen_dezelfde_afloop_wordt_geweigerd(raw, status):
-    # Per rij is elke status geldig. Alleen het aandeel over de hele export verraadt het.
+def test_everybody_the_same_outcome_is_refused(raw, status):
+    # Per row every status is valid. Only the share over the whole export gives it away.
     broken = raw.assign(reservation_status=status)
     with pytest.raises(pandera.errors.SchemaError, match="share of cancellations"):
         schema.TRAINING.validate(broken)
 
 
-def test_te_weinig_annulaties_wordt_geweigerd(raw):
-    # Een export waaruit de meeste annulaties gefilterd zijn: nog 10 % over
+def test_too_few_cancellations_is_refused(raw):
+    # An export from which most cancellations were filtered out: 10 % left
     cancellations = raw[raw["reservation_status"] != "Check-Out"]
     broken = pd.concat(
         [
@@ -60,24 +62,24 @@ def test_te_weinig_annulaties_wordt_geweigerd(raw):
         schema.TRAINING.validate(broken)
 
 
-def test_laad_data_zegt_welke_controle_faalt(raw, tmp_path):
-    # Arrange: een csv waarin iedereen geannuleerd heeft
+def test_load_data_says_which_check_fails(raw, tmp_path):
+    # Arrange: a CSV in which everybody cancelled
     path = tmp_path / "only_cancellations.csv"
     raw.assign(reservation_status="Canceled").to_csv(path, index=False)
 
-    # Act en Assert: geen muur tekst, maar de naam van de controle
+    # Act and Assert: not a wall of text, but the name of the check
     with pytest.raises(
         InvalidDataError, match="share of cancellations and no-shows is not between"
     ):
         load_data(path)
 
 
-def test_voorspellen_controleert_het_aandeel_niet(raw):
-    # Bij voorspellen is er geen afloop, en een handvol boekingen heeft geen aandeel
+def test_predicting_does_not_check_the_share(raw):
+    # When predicting there is no outcome, and a handful of bookings has no share
     schema.INPUT_DATA.validate(raw.head(5).drop(columns=LABEL_COLUMNS))
 
 
-def test_onbekend_hotel_wordt_geweigerd(raw):
+def test_unknown_hotel_is_refused(raw):
     broken = raw.copy()
     broken.loc[0, "hotel"] = "Airport Hotel"
     with pytest.raises(pandera.errors.SchemaError):
@@ -85,33 +87,33 @@ def test_onbekend_hotel_wordt_geweigerd(raw):
 
 
 @pytest.mark.parametrize("column", ["hotel", "lead_time", "adr", "deposit_type", "agent"])
-def test_ontbrekende_kolom_wordt_geweigerd(raw, column):
+def test_missing_column_is_refused(raw, column):
     with pytest.raises(pandera.errors.SchemaError):
         schema.TRAINING.validate(raw.drop(columns=[column]))
 
 
-def test_voorspellen_vraagt_geen_eindstatus(raw):
-    # Bij het voorspellen ken je de afloop nog niet. Het invoerschema mag ze niet eisen.
+def test_predicting_does_not_ask_for_a_final_status(raw):
+    # When predicting, you do not know the outcome yet. The input schema may not ask for it.
     schema.INPUT_DATA.validate(raw.drop(columns=LABEL_COLUMNS))
 
 
-def test_opschoning_laat_alleen_boekingen_binnen_scope_over(df, cfg):
+def test_cleaning_leaves_only_bookings_within_scope(df, cfg):
     lines = cfg["cleaning"]
     assert (df["deposit_type"] != lines["excluded_deposit"]).all()
     assert df["adr"].between(lines["adr_min"], lines["adr_max"], inclusive="neither").all()
     assert (df["stays_in_weekend_nights"] + df["stays_in_week_nights"] > 0).all()
 
 
-def test_label_is_nul_of_een(df, cfg):
+def test_label_is_zero_or_one(df, cfg):
     assert set(df[cfg["target"]].unique()) == {0, 1}
 
 
-def test_voorbeeldbestand_is_geldige_invoer(cfg):
+def test_example_file_is_valid_input(cfg):
     load_data(cfg["data"]["example"], validate_with=schema.INPUT_DATA)
 
 
-def test_meerdere_fouten_tegelijk_een_regel_per_controle(raw):
-    # Arrange: drie controles tegelijk stuk, één ervan op twee rijen
+def test_several_errors_at_once_one_line_per_check(raw):
+    # Arrange: three checks broken at once, one of them on two rows
     broken = raw.head(200).assign(reservation_status="Canceled")
     broken.loc[0:1, "hotel"] = "Airport Hotel"
     broken.loc[2, "adr"] = 50000.0
@@ -120,7 +122,7 @@ def test_meerdere_fouten_tegelijk_een_regel_per_controle(raw):
     with pytest.raises(InvalidDataError) as error:
         validate(broken, schema.TRAINING, "broken.csv")
 
-    # Assert: de tekst voor de opdrachtregel en de lijst voor de API zeggen hetzelfde
+    # Assert: the text for the command line and the list for the API say the same
     assert str(error.value) == (
         "broken.csv does not match the schema:\n"
         "  adr: less_than(10000), 1 rows wrong, e.g. 50000.0\n"

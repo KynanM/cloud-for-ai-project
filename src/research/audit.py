@@ -1,18 +1,17 @@
-"""Controles op de data en het besliscontract, vóór er een model aan te pas komt.
+"""Checks on the data and the decision contract, before any model is involved.
 
 python -m src.research.audit
 
-Schrijft naar `<results>/audit/`:
+Writes to `<results>/audit/`:
 
-environment.json       commit, Python en de versies van de bibliotheken (R0)
-filter_waterfall.csv  hoeveel boekingen elk filter weghaalt, per hotel en aankomstjaar (R4)
-contract.csv        boekingsgebonden (A) tegenover nachtgebonden (B) beslismoment (R2)
-contract_night.csv  hetzelfde per hotel-nacht in de validatie en de test: hoeveel scheelt het?
-coverage.csv         per hotel-nacht aan het begin van een periode: welk deel van de
-                    portefeuille in de periode zit, en of de nacht meetelt (R5)
+environment.json       commit, Python and the versions of the libraries
+filter_waterfall.csv   how many bookings each filter removes, per hotel and arrival year
+contract.csv           decision date per booking (A) against per night (B)
+contract_night.csv     the same per hotel night in the validation and the test: how much differs?
+coverage.csv           per hotel night at the start of a period: which part of the portfolio is in
+                       the period, and whether the night counts
 
-Geen enkele controle hier gebruikt een model. Ze gaan over wat er in de data zit en wat het
-label betekent.
+None of these checks uses a model. They are about what is in the data and what the label means.
 """
 
 import json
@@ -32,7 +31,7 @@ logger = logging.getLogger(__spec__.name if __name__ == "__main__" else __name__
 
 
 def filter_waterfall(raw: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Per hotel en aankomstjaar: hoeveel boekingen overblijven na elk filter, in volgorde."""
+    """Per hotel and arrival year: how many bookings are left after each filter, in order."""
     lines = cfg["cleaning"]
     nights = raw["stays_in_weekend_nights"] + raw["stays_in_week_nights"]
     steps = [
@@ -65,7 +64,7 @@ def filter_waterfall(raw: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     out = pd.concat([out, total], ignore_index=True)
     begin = out[out["step"] == "ruwe export"].set_index(["hotel", "year"])["bookings"]
     out["share_over"] = out["bookings"] / out.set_index(["hotel", "year"]).index.map(begin)
-    # Het label aan het einde, per hotel en jaar: verschuift het met de filters?
+    # The label at the end, per hotel and year: does it shift with the filters?
     label = make_label(clean_df, cfg)
     base_rate = label.groupby(["hotel", "arrival_date_year"])[cfg["target"]].mean()
     last = out["step"] == steps[-1][0]
@@ -77,11 +76,11 @@ def filter_waterfall(raw: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 
 def booking_nights(clean_df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Elke nacht van elke opgeschoonde boeking, met contract A en contract B.
+    """Every night of every cleaned booking, with contract A and contract B.
 
-    A, boekingsgebonden (wat het model doet): T = aankomst − horizon, voor alle nachten.
-    B, nachtgebonden: T = die nacht − horizon. Een boeking telt in een nacht als ze op T
-    geboekt is en dan nog niet geannuleerd. Label: daarna alsnog geannuleerd of no-show.
+    A, per booking (what the model does): T = arrival − horizon, for all nights. B, per night: T =
+    that night − horizon. A booking counts in a night if it was booked by T and not cancelled yet at
+    that time. Label: cancelled after that, or a no-show.
     """
     nights = (clean_df["stays_in_weekend_nights"] + clean_df["stays_in_week_nights"]).to_numpy()
     arrival = arrival_date(clean_df).to_numpy()
@@ -96,7 +95,7 @@ def booking_nights(clean_df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     horizon = np.timedelta64(cfg["label"]["horizon_days"], "D")
 
     def active(t: np.ndarray) -> np.ndarray:
-        """Per boeking-nacht: geboekt op tijdstip t en dan nog niet geannuleerd."""
+        """Per booking night: booked by time t and not cancelled yet at that time."""
         return (booked[i] <= t) & ~(cancelled[i] & (status[i] <= t))
 
     return pd.DataFrame(
@@ -111,7 +110,7 @@ def booking_nights(clean_df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 
 def contract(bn: pd.DataFrame) -> pd.DataFrame:
-    """Hoeveel boeking-nachten en annulaties elk contract telt, en waar ze verschillen."""
+    """How many booking nights and cancellations each contract counts, and where they differ."""
     rows = []
     for name, mask in [
         ("A boekingsgebonden", bn["in_a"]),
@@ -133,10 +132,10 @@ def contract(bn: pd.DataFrame) -> pd.DataFrame:
 
 
 def contract_per_night(bn: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Per periode en hotel: hoeveel het echte aantal annulaties per nacht verschilt tussen A en B.
+    """Per period and hotel: how much the real cancellations per night differ between A and B.
 
-    Vergelijk dat met de MAE van het model (rond 5): is het verschil klein, dan verklaart het
-    contract de fout niet.
+    Compare that with the MAE of the model (around 5): if the difference is small, the contract does
+    not explain the error.
     """
     g = limits(cfg)
     per_night = (
@@ -164,7 +163,7 @@ def contract_per_night(bn: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 
 def coverage_table(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """De dekking van de eerste drie weken van de validatie en de test, en wat meetelt."""
+    """The coverage of the first three weeks of the validation and the test, and what counts."""
     g = limits(cfg)
     minimum = cfg["evaluation"]["min_coverage"]
     rows = []
@@ -180,7 +179,7 @@ def coverage_table(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 @stop_on_error()
 def main() -> None:
-    """python -m src.research.audit: filterwaterval, contract A tegenover B, dekking per nacht."""
+    """python -m src.research.audit: filter waterfall, contract A against B, coverage per night."""
     cfg = load_config()
     set_up_logging(cfg, "audit")
     out = cfg["results"] / "audit"
@@ -198,25 +197,25 @@ def main() -> None:
     waterfall.round(4).to_csv(out / "filter_waterfall.csv", index=False)
     total = waterfall[waterfall["hotel"] == "both"]
     logger.info(
-        "Filterwaterval (beide hotels)\n%s",
+        "Filter waterfall (both hotels)\n%s",
         total[["step", "bookings", "share_over"]].to_string(index=False),
     )
 
     bn = booking_nights(clean_df, cfg)
     c = contract(bn)
     c.round(4).to_csv(out / "contract.csv", index=False)
-    logger.info("Contract A tegenover B\n%s", c.to_string(index=False))
+    logger.info("Contract A against B\n%s", c.to_string(index=False))
     cn = contract_per_night(bn, cfg)
     cn.round(4).to_csv(out / "contract_night.csv", index=False)
-    logger.info("Verschil per hotel-nacht\n%s", cn.round(2).to_string(index=False))
+    logger.info("Difference per hotel night\n%s", cn.round(2).to_string(index=False))
 
     cover = coverage_table(df, cfg)
     cover.to_csv(out / "coverage.csv", index=False, float_format="%.4f")
     away = cover[~cover["counted"]].groupby(["period", "hotel"]).size()
-    logger.info("Weggelaten nachten (dekking < %s)\n%s", cfg["evaluation"]["min_coverage"], away)
+    logger.info("Dropped nights (coverage < %s)\n%s", cfg["evaluation"]["min_coverage"], away)
     for name, part in splits(df, cfg).items():
-        logger.info("  %-12s%7d boekingen", name, len(part))
-    logger.info("Weggeschreven naar %s", out)
+        logger.info("  %-12s%7d bookings", name, len(part))
+    logger.info("Written to %s", out)
 
 
 if __name__ == "__main__":

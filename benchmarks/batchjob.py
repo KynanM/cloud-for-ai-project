@@ -1,12 +1,12 @@
-"""De dagelijkse batchjob via docker compose (taken 5.4 en 5.5, variant A).
+"""The daily batch job through docker compose.
 
 python -m benchmarks.batchjob --nights 10
 
-Maakt voor tien nachten uit de testperiode de export van die ochtend (input_data/<nacht>.csv, zonder
-label) en draait per nacht `docker compose --profile job run --rm advice-job ...`: een vers
-container per advies, zoals een geplande taak elke ochtend zou doen. Meet de doorlooptijd van
-de hele job (container starten, model laden, advies, schrijven) en controleert de uitvoer.
-Schrijft results/serving/batchjob.csv.
+For ten nights of the test period, this makes the export of that morning (input_data/<night>.csv,
+without a label) and runs `docker compose --profile job run --rm advice-job ...` per night: a new
+container per advice, as a scheduled task would do every morning. It measures the time of the whole
+job (start the container, load the model, advice, write) and checks the output.
+Writes results/serving/batchjob.csv.
 """
 
 import argparse
@@ -27,8 +27,8 @@ OUT = PROJECT / "results" / "serving" / "batchjob.csv"
 
 @stop_on_error()
 def main(argv: list[str]) -> pd.DataFrame:
-    """python -m benchmarks.batchjob: de adviesjob via compose, voor een reeks nachten."""
-    parser = argparse.ArgumentParser(description="De batchjob via docker compose.")
+    """python -m benchmarks.batchjob: the advice job through compose, for a series of nights."""
+    parser = argparse.ArgumentParser(description="The batch job through docker compose.")
     parser.add_argument("--nights", type=int, default=10)
     args = parser.parse_args(argv)
     cfg = load_config()

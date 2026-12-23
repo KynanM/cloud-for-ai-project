@@ -1,12 +1,12 @@
-# Taak 3.12. Vastgelegd vóór de meting.
+# Recorded before the measurement.
 hypothesis: >
-  (1) Het label van contract B verandert de MAE van hetzelfde model minder dan het verschil tussen
-  de labels doet vermoeden: de getallen zijn niet optelbaar. (2) Een deel van de hogere AUC bij een
-  willekeurige split komt van exacte kopieën die over de split vallen.
-baseline: "MAE tegen het label van contract A; willekeurige split"
-alternatives: ["MAE tegen het label van contract B", "willekeurige split met kopieën samen", "split in de tijd"]
+  (1) The label of contract B changes the MAE of the same model less than the difference between the
+  labels suggests: the numbers cannot be added up. (2) Part of the higher AUC with a random split
+  comes from exact copies that fall on both sides of the split.
+baseline: "MAE against the label of contract A; random split"
+alternatives: ["MAE against the label of contract B", "random split with copies kept together", "split in time"]
 metrics:
-  ml: "MAE per hotel-nacht tegen label A en B; AUC per split"
-  software: "n.v.t."
-  business: "n.v.t."
-decision_rule: "Beschrijvend: de cijfers vervangen de tekstclaims in README en besliscontract."
+  ml: "MAE per hotel night against label A and B; AUC per split"
+  software: "n/a"
+  business: "n/a"
+decision_rule: "Descriptive: the figures replace the claims in the text of the README and the decision contract."

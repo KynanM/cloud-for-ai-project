@@ -1,6 +1,6 @@
-# Alleen voor de vergelijking in taak 5.2: één stage, het volledige Python-image, alle
-# afhankelijkheden (ook die voor ontwikkelen). Niet gebruiken om te deployen.
-# Bouwen vanuit de projectmap: docker build -f benchmarks/Dockerfile.single -t overbooking:enkel .
+# Only for the comparison of the images: one stage, the full Python image, all dependencies
+# (also those for development). Do not deploy this.
+# Build from the project folder: docker build -f benchmarks/Dockerfile.single -t overbooking:single .
 FROM python:3.13.14
 WORKDIR /app
 COPY requirements-dev.lock .

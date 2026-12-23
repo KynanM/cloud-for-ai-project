@@ -1,15 +1,15 @@
-"""De performancepoort in CI (taak 5.8): breekt een commit de softwaremetriek?
+"""The performance gate in the CI: does a commit break the software metric?
 
-python -m benchmarks.gate              # 30 runs van de kern op de normale workload
+python -m benchmarks.gate              # 30 runs of the core on the normal workload
 python -m benchmarks.gate --runs 10
 
-Twee grenzen, uit configs/benchmark.yaml:
-- absoluut: p95 ≤ de SLO (1 000 ms)
-- relatief: p95 ≤ referentie × `ci.relative_margin` (1,5). De referentie staat in
-  results/software/gate_reference.json, per platform: een gedeelde CI-runner is trager en
-  rumoeriger dan de desktop, dus elke machine vergelijkt met zichzelf.
+Two limits, from configs/benchmark.yaml:
+- absolute: p95 ≤ the SLO (1,000 ms)
+- relative: p95 ≤ reference × `ci.relative_margin` (1.5). The reference is in
+  results/software/gate_reference.json, per platform: a shared CI runner is slower and noisier than
+  the desktop, so every machine is compared with itself.
 
-Exitcode 1 als een van beide faalt. Schrijft results/software/gate.json.
+Exit code 1 if one of the two fails. Writes results/software/gate.json.
 """
 
 import os
@@ -39,7 +39,7 @@ OUT = PROJECT / "results" / "software" / "gate.json"
 
 
 def measure(runs: int) -> np.ndarray:
-    """Meet de kern op de normale workload, `runs` keer."""
+    """Measure the core on the normal workload, `runs` times."""
     cfg = load_config()
     model = load_model(cfg["model"]["path"])
     settings = load_advice(cfg["model"]["advice_path"])
@@ -61,16 +61,16 @@ def measure(runs: int) -> np.ndarray:
 
 
 def key() -> str:
-    """Het platform, want de referentietijden verschillen per besturingssysteem."""
+    """The platform, because the reference times differ per operating system."""
     return f"{platform.system()}-{platform.machine()}"
 
 
 def main(argv: list[str]) -> None:
-    """python -m benchmarks.gate: faal als de kern merkbaar trager is dan de referentie."""
-    parser = argparse.ArgumentParser(description="Performancepoort voor CI.")
+    """python -m benchmarks.gate: fail if the core is clearly slower than the reference."""
+    parser = argparse.ArgumentParser(description="Performance gate for the CI.")
     parser.add_argument("--runs", type=int, default=BENCH["ci"]["runs"])
     parser.add_argument(
-        "--zet-reference", action="store_true", help="sla deze meting op als referentie"
+        "--zet-reference", action="store_true", help="save this measurement as the reference"
     )
     args = parser.parse_args(argv)
     times = measure(args.runs)
@@ -98,7 +98,7 @@ def main(argv: list[str]) -> None:
     OUT.write_text(json.dumps(result, indent=2), encoding="utf-8")
     sys.stdout.write(json.dumps(result, indent=2) + "\n")
     if not result["passed"]:
-        raise SystemExit("Performancepoort gefaald: de softwaremetriek is verslechterd.")
+        raise SystemExit("Performance gate failed: the software metric got worse.")
 
 
 if __name__ == "__main__":

@@ -1,12 +1,11 @@
-"""Foutgedrag (taak 2.4, E2): krijgt elke ongeldige of afwijkende invoer het juiste antwoord?
+"""Error behaviour (E2): does every invalid or unusual input get the right answer?
 
 python -m benchmarks.bench_error_behaviour
 
-Eén lijst gevallen, twee kanalen: de API (POST /advice, met FastAPI's TestClient in dit proces) en
-de opdrachtregel (python -m src.predict als apart proces). Per geval: wat verwacht werd, wat het
-systeem deed, de status of exitcode, het begin van de melding en hoe lang het duurde.
-Schrijft results/software/error_behaviour.csv. tests/test_error_behaviour.py
-controleert dezelfde lijst.
+One list of cases, two channels: the API (POST /advice, with FastAPI's TestClient in this process)
+and the command line (python -m src.predict as a separate process). Per case: what was expected,
+what the system did, the status or exit code, the start of the message and how long it took. Writes
+results/software/error_behaviour.csv. tests/test_error_behaviour.py checks the same list.
 """
 
 import copy
@@ -34,19 +33,19 @@ class Case:
     name: str
     expected: str  # advies | advies+uitsluiting | weigering
     http: int
-    cli: int | None  # exitcode; None: geen CLI-variant
-    fragment: str = ""  # moet in de melding of de reden staan
-    reason: str | None = None  # bij uitsluiting: de reden van rij 0
-    change: object = None  # functie op de lijst boekingen
-    body: object = None  # functie die het volledige verzoek maakt (voor JSON-fouten)
-    extra: dict = field(default_factory=dict)  # extra velden in het verzoek, en voor de CLI
+    cli: int | None  # exit code; None: no command line variant
+    fragment: str = ""  # must be in the message or the reason
+    reason: str | None = None  # when excluded: the reason of row 0
+    change: object = None  # function on the list of bookings
+    body: object = None  # function that makes the full request (for JSON errors)
+    extra: dict = field(default_factory=dict)  # extra fields in the request and on the command line
 
 
 def set_values(row: int, **fields):
-    """Een geval dat velden van één boeking verandert."""
+    """A case that changes fields of one booking."""
 
     def change(bookings):
-        """Pas de boekingen van het verzoek aan zoals het geval vraagt."""
+        """Change the bookings of the request as the case asks."""
         bookings[row].update(fields)
         return bookings
 
@@ -54,17 +53,17 @@ def set_values(row: int, **fields):
 
 
 def mixed(bookings):
-    """Elke tiende boeking wordt Non Refund: een verzoek met deels buiten scope."""
+    """Every tenth booking becomes Non Refund: a request that is partly out of scope."""
     for i in range(0, len(bookings), 10):
         bookings[i]["deposit_type"] = "Non Refund"
     return bookings
 
 
 def everything(**fields):
-    """Een geval dat velden van elke boeking verandert."""
+    """A case that changes fields of every booking."""
 
     def change(bookings):
-        """Pas de boekingen van het verzoek aan zoals het geval vraagt."""
+        """Change the bookings of the request as the case asks."""
         for b in bookings:
             b.update(fields)
         return bookings
@@ -73,10 +72,10 @@ def everything(**fields):
 
 
 def without(field):
-    """Een geval waarin een kolom ontbreekt."""
+    """A case in which a column is missing."""
 
     def change(bookings):
-        """Pas de boekingen van het verzoek aan zoals het geval vraagt."""
+        """Change the bookings of the request as the case asks."""
         for b in bookings:
             b.pop(field, None)
         return bookings
@@ -193,14 +192,14 @@ CASES = [
 
 
 def bookings() -> list[dict]:
-    """De geldige voorbeeldboekingen, als lijst dicts: de basis van elk geval."""
+    """The valid example bookings, as a list of dicts: the basis of every case."""
     cfg = load_config()
     df = load_data(cfg["data"]["example"], validate_with=None)
     return json.loads(df[list(schema.INPUT_DATA.columns)].to_json(orient="records"))
 
 
 def request(case: Case, basis: list[dict]) -> tuple[dict, list[dict]]:
-    """Het verzoek van een geval: de aangepaste boekingen, nacht en as_of."""
+    """The request of a case: the changed bookings, night and as_of."""
     items = copy.deepcopy(basis)
     if case.change is not None:
         items = case.change(items)
@@ -209,7 +208,7 @@ def request(case: Case, basis: list[dict]) -> tuple[dict, list[dict]]:
 
 
 def via_api(client, case: Case, basis: list[dict]) -> dict:
-    """Stuur een geval naar POST /advice en beschrijf het antwoord."""
+    """Send a case to POST /advice and describe the answer."""
     body, _ = request(case, basis)
     start = time.perf_counter()
     if case.body is not None:
@@ -238,7 +237,7 @@ def via_api(client, case: Case, basis: list[dict]) -> dict:
 
 
 def cli_outcome(run, output: Path, duration: float) -> dict:
-    """Wat de opdrachtregel teruggaf: advies, advies met uitsluiting, of een weigering."""
+    """What the command line returned: advice, advice with exclusions, or a refusal."""
     excluded_path = Path(f"{output}.excluded.csv")
     excluded = pd.read_csv(excluded_path) if excluded_path.exists() else pd.DataFrame()
     if run.returncode == 0:
@@ -259,7 +258,7 @@ def cli_outcome(run, output: Path, duration: float) -> dict:
 
 
 def via_cli(case: Case, basis: list[dict], tmp: Path) -> dict | None:
-    """Een geval als CSV naar python -m src.predict; None als het geen CLI-variant heeft."""
+    """A case as CSV to python -m src.predict; None if it has no command line variant."""
     if case.cli is None:
         return None
     body, items = request(case, basis)
@@ -277,7 +276,7 @@ def via_cli(case: Case, basis: list[dict], tmp: Path) -> dict | None:
 
 
 def assess(case: Case, outcome: dict) -> bool:
-    """Klopt het gedrag met wat het geval verwacht (status, reden, geen traceback)?"""
+    """Does the behaviour match what the case expects (status, reason, no traceback)?"""
     expected_status = case.http if outcome["channel"] == "api" else case.cli
     ok = outcome["received"] == case.expected and outcome["status"] == expected_status
     if case.reason is not None:
@@ -289,7 +288,9 @@ def assess(case: Case, outcome: dict) -> bool:
 
 
 def main() -> pd.DataFrame:
-    """python -m benchmarks.bench_error_behaviour: elk geval via de API en de opdrachtregel."""
+    """python -m benchmarks.bench_error_behaviour: every case through the API and the
+    command line.
+    """
     from fastapi.testclient import TestClient
 
     from src.serving.api import app
@@ -316,7 +317,7 @@ def main() -> pd.DataFrame:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(OUT, index=False)
     sys.stdout.write(table.drop(columns="message").to_string(index=False) + "\n")
-    sys.stdout.write(f"\n{int(table['correct'].sum())} van {len(table)} kloppen\n")
+    sys.stdout.write(f"\n{int(table['correct'].sum())} of {len(table)} are right\n")
     return table
 
 

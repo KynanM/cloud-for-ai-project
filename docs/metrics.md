@@ -1,69 +1,69 @@
-# De drie metrieken en hoe ze samenhangen
+# The three metrics and how they connect
 
-Les 03: één ML-metriek, één softwaremetriek, één businessmetriek, elk verantwoord. Les 06 p. 23:
-één optimaliseer je, de andere is een grens. Dit document zet ze samen en toont de vertaalslag.
+Lesson 03: one ML metric, one software metric, one business metric, each with a reason. Lesson 06
+p. 23: you optimise one, the other is a limit. This document puts them together and shows how one
+leads to the other.
 
 ```mermaid
 flowchart LR
-  subgraph ML["ML-metriek (optimaliseren)"]
-    MAE["MAE per hotel-nacht"]
-    BIAS["bias, voorspeld/echt"]
-    IJK["ijking per hotel (ECE)"]
+  subgraph ML["ML metric (optimise)"]
+    MAE["MAE per hotel night"]
+    BIAS["bias, predicted/real"]
+    CAL["calibration per hotel (ECE)"]
   end
-  subgraph BESLIS["Beslissing"]
-    K["advies k<br/>P(≥ k annulaties) ≥ 0,80"]
-    RISICO["te veel per hotel<br/>(grens 20 %)"]
+  subgraph DECIDE["Decision"]
+    K["advice k<br/>P(≥ k cancellations) ≥ 0.80"]
+    RISK["too many per hotel<br/>(limit 20 %)"]
   end
-  subgraph BUSINESS["Businessmetriek"]
-    EURO["€ per volle nacht"]
-    DOOR["doorverwezen gasten"]
-    ROI["netto € per maand"]
+  subgraph BUSINESS["Business metric"]
+    EURO["€ per full night"]
+    MOVED["guests moved"]
+    ROI["net € per month"]
   end
-  subgraph SOFT["Softwaremetriek (grens)"]
-    LAT["p95-latency ≤ 1 000 ms"]
-    KOST["kost per advies"]
+  subgraph SOFT["Software metric (limit)"]
+    LAT["p95 latency ≤ 1,000 ms"]
+    COST["cost per advice"]
   end
   MAE --> K
   BIAS --> K
-  IJK --> K
-  K --> RISICO
+  CAL --> K
+  K --> RISK
   K --> EURO
-  RISICO --> DOOR
+  RISK --> MOVED
   EURO --> ROI
-  DOOR --> ROI
-  LAT -. grens bij elke modelkeuze .-> MAE
-  KOST --> ROI
+  MOVED --> ROI
+  LAT -. limit for every model choice .-> MAE
+  COST --> ROI
 ```
 
-## Definities
+## Definitions
 
-| Metriek | Soort | Definitie | Eenheid | Richting | Rol | Grens | Bron |
+| Metric | Kind | Definition | Unit | Direction | Role | Limit | Source |
 |---|---|---|---|---|---|---|---|
-| MAE per hotel-nacht | ML | gemiddelde \|Σ kansen − echte annulaties\| per hotel-nacht | annulaties | lager | **optimaliseren** | < vuistregel (poort) | `evaluation.csv`, `assess()` |
-| bias, voorspeld/echt | ML | gemiddelde (verwacht − echt); Σ verwacht / Σ echt | annulaties; verhouding | dicht bij 0; bij 1 | diagnose | voorspeld/echt per hotel tussen 0,8 en 1,25 (poort) | `evaluation.csv` |
-| AUC, Brier, ECE | ML, per boeking | rangschikking, kansfout, ijking per hotel | — | hoger; lager; lager | diagnose | AUC ≥ 0,60 (poort) | `evaluation.csv`, `calibration.csv` |
-| te veel | beleid | aandeel nachten met minder annulaties dan k | % | lager | **grens** | ≤ 20 % per hotel (poort op de validatie) | `evaluation.csv` |
-| te veel op volle nachten (`too_many_full`) | beleid | idem, alleen nachten die volgeboekt waren | % | lager | diagnose | — | `evaluation.csv` |
-| te veel als er overboekt wordt (`too_many_k_pos`) | beleid | idem, alleen nachten met k > 0 | % | lager | diagnose | — | `evaluation.csv` |
-| tekort | beleid | max(k − echt, 0): kamers te veel, gemiddeld, p95, max | kamers | lager | diagnose | — | `evaluation.csv` |
-| € per volle nacht | business | europroxy: r × adr per gevulde extra kamer − w × adr per doorverwezen gast | € | hoger | **businessmetriek** | — | `evaluation.csv` |
-| doorverwezen | business | gasten doorverwezen per volle nacht | gasten | lager | guardrail | — | `evaluation.csv` |
-| netto € per maand | business | bruto − infrastructuur − beheer, onder scenario's | € | hoger | raming | — | `business/roi.csv` |
-| p95-latency | software | `POST /advice`, normale portefeuille, warm, 1 vCPU / 1 GiB | ms | lager | **grens** | ≤ 1 000 ms (poort en CI) | `software/summary.csv` |
-| koude start | software | container start → eerste antwoord | s | lager | grens | ≤ 60 s | `serving/` |
-| kost per advies | software | CPU-seconden × prijs | € / 1 000 adviezen | lager | gerapporteerd | — | `serving/costs.csv` |
+| MAE per hotel night | ML | mean \|Σ probabilities − real cancellations\| per hotel night | cancellations | lower | **optimise** | < rule of thumb (gate) | `evaluation.csv`, `assess()` |
+| bias, predicted/real | ML | mean (expected − real); Σ expected / Σ real | cancellations; ratio | close to 0; to 1 | diagnosis | predicted/real per hotel between 0.8 and 1.25 (gate) | `evaluation.csv` |
+| AUC, Brier, ECE | ML, per booking | ranking, error of the probability, calibration per hotel | — | higher; lower; lower | diagnosis | AUC ≥ 0.60 (gate) | `evaluation.csv`, `calibration.csv` |
+| too many | policy | share of nights with fewer cancellations than k | % | lower | **limit** | ≤ 20 % per hotel (gate on the validation) | `evaluation.csv` |
+| too many on full nights (`too_many_full`) | policy | the same, only nights that were fully booked | % | lower | diagnosis | — | `evaluation.csv` |
+| too many when overbooking (`too_many_k_pos`) | policy | the same, only nights with k > 0 | % | lower | diagnosis | — | `evaluation.csv` |
+| shortage | policy | max(k − real, 0): rooms too many, mean, p95, max | rooms | lower | diagnosis | — | `evaluation.csv` |
+| € per full night | business | euro proxy: r × adr per extra room filled − w × adr per guest moved | € | higher | **business metric** | — | `evaluation.csv` |
+| guests moved | business | guests moved to another hotel per full night | guests | lower | guardrail | — | `evaluation.csv` |
+| net € per month | business | gross − infrastructure − maintenance, under scenarios | € | higher | estimate | — | `business/roi.csv` |
+| p95 latency | software | `POST /advice`, normal portfolio, warm, 1 vCPU / 1 GiB | ms | lower | **limit** | ≤ 1,000 ms (gate and CI) | `software/summary.csv` |
+| cold start | software | container start → first answer | s | lower | limit | ≤ 60 s | `serving/` |
+| cost per advice | software | CPU seconds × price | € / 1,000 advices | lower | reported | — | `serving/costs.csv` |
 
-## De vertaalslag, gemeten
+## From one metric to the next, measured
 
-- **ML → business:** over 38 varianten uit de experimenten Spearman ρ = −0,72 (p < 0,001) tussen
-  MAE en € per volle nacht. De hypothese uit deel 1 ("lagere fout, meer winst") houdt stand
+- **ML → business:** over 38 variants from the experiments, Spearman ρ = −0.72 (p < 0.001) between
+  MAE and € per full night. The hypothesis of part 1 ("lower error, more profit") holds
   (`metric_relation.csv`, `results/figures/mae_vs_euro.png`).
-- **ML → risico:** geen aantoonbaar verband tussen \|bias\| en te veel (ρ = 0,21, p = 0,29). Het
-  risico hangt vooral af van het seizoen en het hotel, niet van één getal van het model
-  ([justification.md](justification.md), sectie 13).
-- **Software als grens:** de grens bindt op deze infrastructuur bij geen enkel model uit de
-  complexiteitsladder (hoogste p95 138 ms); ze kost geen MAE. Ze staat wel als poort in
-  `src/train.py` en in CI, zodat een trager model of een tragere implementatie niet ongemerkt
-  wordt gepubliceerd.
-- **Business onder aannames:** de meerwaarde tegenover de vuistregel hangt af van hoe vol de nacht
-  op het beslismoment is ([business_roi.md](business_roi.md)).
+- **ML → risk:** no demonstrable relation between \|bias\| and too many (ρ = 0.21, p = 0.29). The risk
+  depends mostly on the season and the hotel, not on one number of the model
+  ([justification.md](justification.md), section 13).
+- **Software as a limit:** on this infrastructure no model of the complexity ladder reaches the limit
+  (highest p95 138 ms), so it costs no MAE. It is still a gate in `src/train.py` and in the CI, so
+  that a slower model or a slower implementation is not published unnoticed.
+- **Business under assumptions:** the added value compared with the rule of thumb depends on how full
+  the night is on the decision date ([business_roi.md](business_roi.md)).

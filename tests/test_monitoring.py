@@ -1,4 +1,4 @@
-"""Monitoring (taak 5.7): drift die het schema niet ziet, en het risico na de nacht."""
+"""Monitoring: drift that the schema does not see, and the risk after the night."""
 
 import json
 import logging
@@ -19,9 +19,9 @@ from src.serving.monitoring import (
     risk_after_the_night,
 )
 
-# Deel 3: drift en alarmen; één test start de API. Alleen deel 2: pytest -m "not part3"
+# Part 3: drift and alarms; one test starts the API. Only part 2: pytest -m "not part3"
 pytestmark = pytest.mark.part3
-pytest.importorskip("httpx")  # staat alleen in de dev-lock
+pytest.importorskip("httpx")  # only in the dev lock
 
 
 @pytest.fixture(scope="module")
@@ -29,30 +29,30 @@ def ref(df):
     return reference(df)
 
 
-def test_psi_is_nul_bij_dezelfde_verdeling():
+def test_psi_is_zero_for_the_same_distribution():
     assert psi([0.2, 0.3, 0.5], [0.2, 0.3, 0.5]) == pytest.approx(0.0, abs=1e-9)
     assert psi([0.5, 0.5], [0.9, 0.1]) > 0.2
 
 
-def test_dezelfde_data_geeft_geen_drift(df, ref):
+def test_the_same_data_gives_no_drift(df, ref):
     sample = df.sample(2000, random_state=1)
     assert max(drift(sample, ref).values()) < 0.1
 
 
-def test_adr_per_verblijf_in_plaats_van_per_nacht_is_drift(df, ref):
-    # De fout die het schema niet vangt: adr × aantal nachten blijft onder 10 000 per rij
+def test_adr_per_stay_instead_of_per_night_is_drift(df, ref):
+    # The error the schema does not catch: adr × number of nights stays under 10,000 per row
     sample = df.sample(2000, random_state=1).copy()
     nights = sample["stays_in_weekend_nights"] + sample["stays_in_week_nights"]
     sample["adr"] = sample["adr"] * nights
     assert drift(sample, ref)["adr"] > 0.2
 
 
-def test_een_verdwenen_segment_is_drift(df, ref):
+def test_a_missing_segment_is_drift(df, ref):
     sample = df[df["market_segment"] != "Online TA"].sample(1000, random_state=1)
     assert drift(sample, ref)["market_segment"] > 0.2
 
 
-def test_risico_na_de_nacht(cfg):
+def test_risk_after_the_night(cfg):
     nights = pd.DataFrame(
         {
             "hotel": ["City Hotel"] * 4,
@@ -67,7 +67,7 @@ def test_risico_na_de_nacht(cfg):
     assert bool(table.loc[0, "alert"])
 
 
-def test_controleer_maakt_alerts_uit_de_logs(cfg, tmp_path):
+def test_check_makes_alerts_from_the_logs(cfg, tmp_path):
     nu = datetime.now(UTC).isoformat()
     basis = {"time": nu, "kind": "request", "status": 200}
     lines = [
@@ -97,7 +97,7 @@ class Opvanger(logging.Handler):
 def api_log(cfg):
     """Send a request to the API and return the fields of every line it logs."""
     if not cfg["model"]["manifest_path"].exists():
-        pytest.skip("geen getraind model in models/")
+        pytest.skip("no trained model in models/")
     from fastapi.testclient import TestClient
 
     from src import schema
@@ -149,7 +149,7 @@ def test_probabilities_are_logged_too(api_log):
     assert [p["probability"] for p in predictions] == answer["probabilities"]
 
 
-def test_de_api_logt_elk_verzoek_met_drift(api_log):
+def test_the_api_logs_every_request_with_drift(api_log):
     _, _, lines = api_log("/advice", night="2017-08-15")
     fields = next(f for f in lines if f["kind"] == "request")
     assert fields["status"] == 200
@@ -157,7 +157,7 @@ def test_de_api_logt_elk_verzoek_met_drift(api_log):
     assert np.isfinite(fields["latency_ms"])
 
 
-def test_drempels_geijkt_op_de_validatie_vangen_adr_per_verblijf(df, cfg, ref):
+def test_thresholds_set_on_the_validation_catch_adr_per_stay(df, cfg, ref):
     from src.serving.monitoring import drift_thresholds, portfolios
     from src.train import limits
 
@@ -171,7 +171,7 @@ def test_drempels_geijkt_op_de_validatie_vangen_adr_per_verblijf(df, cfg, ref):
     assert drift(part, ref)["adr"] <= thresholds["adr"]
 
 
-def test_labels_zonder_nachten_geeft_een_leesbare_fout(capsys):
+def test_labels_without_nights_gives_a_readable_error(capsys):
     with pytest.raises(SystemExit) as error:
         main(["labels"])
     assert error.value.code == 2

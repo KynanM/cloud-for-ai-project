@@ -1,15 +1,15 @@
-# Taak 1.5 (E1). Vastgelegd vóór de meting.
+# E1. Recorded before the measurement.
 hypothesis: >
-  De opdrachtregel voorspelde twee keer dezelfde kansen: één keer in main(), één keer in
-  advise(). Eén keer voorspellen geeft exact hetzelfde advies en een lagere latency.
-baseline: "oud pad (commit 7328dda): schema, predict_probabilities(), daarna advise() dat opnieuw voorspelt"
-alternatives: ["nieuw pad: schema, één keer predict_probabilities(), advise_out_probabilities()"]
+  The command line predicted the same probabilities twice: once in main(), once in advise().
+  Predicting once gives exactly the same advice and a lower latency.
+baseline: "old path (commit 7328dda): schema, predict_probabilities(), then advise(), which predicts again"
+alternatives: ["new path: schema, predict_probabilities() once, advise_out_probabilities()"]
 metrics:
-  ml: "k en verwacht per hotel-nacht moeten identiek zijn"
-  software: "p50/p95 van de latency van de kern (zonder HTTP), 5 opwarm + 30 gemeten per workload"
-  business: "€ per volle nacht: identiek, want k is identiek"
+  ml: "k and expected per hotel night must be identical"
+  software: "p50/p95 of the latency of the core (without HTTP), 5 warm-up + 30 measured per workload"
+  business: "€ per full night: identical, because k is identical"
 decision_rule: >
-  Overnemen als de uitvoer identiek is (assert). Het effect op de latency wordt gerapporteerd,
-  ook als het kleiner is dan 1 %.
+  Adopt if the output is identical (assert). The effect on the latency is reported, also if it is
+  smaller than 1 %.
 workloads: [normal, short_stay, long_stay, scale_10k]
 repetitions: { warmup: 5, measured: 30 }

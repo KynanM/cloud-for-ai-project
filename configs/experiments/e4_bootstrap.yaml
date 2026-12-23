@@ -1,14 +1,14 @@
-# Taak 3.5 (E4). Vastgelegd vóór de meting.
+# E4. Recorded before the measurement.
 hypothesis: >
-  Hotel-nachten zijn niet onafhankelijk (lange verblijven, groepen, seizoen). Losse nachten
-  hertrekken geeft dan te smalle intervallen; met blokken van dagen worden ze breder.
-baseline: "huidige bootstrap: losse hotel-nachten (bootstrap() in src/research/experiments.py)"
-alternatives: ["blokken van 1, 7, 14 en 28 kalenderdagen, beide hotels gepaard"]
+  Hotel nights are not independent (long stays, groups, season). Resampling separate nights then gives
+  intervals that are too narrow; with blocks of days they become wider.
+baseline: "current bootstrap: separate hotel nights (bootstrap() in src/research/experiments.py)"
+alternatives: ["blocks of 1, 7, 14 and 28 calendar days, both hotels paired"]
 metrics:
-  ml: "Δ MAE per nacht: 200 tegenover 100 iteraties, logreg en vuistregel tegenover boosting"
-  software: "n.v.t."
-  business: "Δ € per volle nacht: zekerheid 0,725 tegenover 0,80"
+  ml: "Δ MAE per night: 200 against 100 iterations, logreg and rule of thumb against boosting"
+  software: "n/a"
+  business: "Δ € per full night: certainty 0.725 against 0.80"
 decision_rule: >
-  Een conclusie 'aantoonbaar' blijft alleen staan als het 90 %-interval bij blokken van 7 én 14
-  dagen aan dezelfde kant van 0 blijft. Valt '100 iteraties is beter dan 200' om, dan blijft 100
-  iteraties staan met een andere reden: niet slechter, en sneller en kleiner (softwaremetriek).
+  A conclusion 'demonstrable' only stays if the 90 % interval stays on the same side of 0 with blocks
+  of 7 and of 14 days. If '100 iterations is better than 200' falls, 100 iterations stays for another
+  reason: not worse, and faster and smaller (software metric).

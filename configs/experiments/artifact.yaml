@@ -1,15 +1,15 @@
-# Taak 1.8. Vastgelegd vóór de meting.
+# Recorded before the measurement.
 hypothesis: >
-  Een gecomprimeerd modelbestand is kleiner maar laadt trager; meer threads versnellen het
-  voorspellen weinig bij een portefeuille van enkele honderden boekingen. ONNX, quantization,
-  pruning en een GPU lonen alleen als het voorspellen een groot deel van de latency is.
-baseline: "joblib zonder compressie, OMP_NUM_THREADS=1"
+  A compressed model file is smaller but loads more slowly; more threads hardly speed up predicting
+  for a portfolio of a few hundred bookings. ONNX, quantization, pruning and a GPU only pay off if
+  predicting is a large part of the latency.
+baseline: "joblib without compression, OMP_NUM_THREADS=1"
 alternatives: ["compress=3", "compress=9", "OMP_NUM_THREADS=2", "OMP_NUM_THREADS=4"]
 metrics:
-  ml: "identieke kansen (assert)"
-  software: "bestandsgrootte, laadtijd in een vers proces (30x), tijd van voorspellen (30x)"
-  business: "identiek"
+  ml: "identical probabilities (assert)"
+  software: "file size, loading time in a new process (30x), time of predicting (30x)"
+  business: "identical"
 decision_rule: >
-  Compressie alleen als de laadtijd met minder dan 10 % stijgt. Meer threads alleen als de p95 van
-  de kern minstens 10 % daalt. Is het aandeel voorspellen in de kernlatency kleiner dan 30 %, dan
-  wordt compilatie (ONNX) afgewezen met dat getal: zelfs 10x sneller geeft dan minder dan 27 % winst.
+  Compression only if the loading time rises by less than 10 %. More threads only if the p95 of the
+  core drops by at least 10 %. If predicting is less than 30 % of the core latency, compilation
+  (ONNX) is rejected with that figure: even 10x faster then gives less than 27 % gain.

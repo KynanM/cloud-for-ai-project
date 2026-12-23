@@ -1,14 +1,14 @@
-# Taak 3.4 (E3). Vastgelegd vóór de meting.
+# E3. Recorded before the measurement.
 hypothesis: >
-  Een aanvaardbaar gepoold aandeel nachten met te veel kamers kan per hotel en per maand over de
-  risicogrens van 20 % gaan (City op de test: 22 %).
-baseline: "vuistregel"
+  A share of nights with too many rooms that is acceptable over both hotels can go over the risk
+  limit of 20 % per hotel and per month (City on the test: 22 %).
+baseline: "rule of thumb"
 alternatives: ["logreg", "boosting"]
 metrics:
-  ml: "MAE per hotel × maand"
-  software: "n.v.t.: zelfde modellen"
-  business: "te veel per hotel × maand met drie noemers, tekort (k − echt) gemiddeld en p95"
+  ml: "MAE per hotel × month"
+  software: "n/a: the same models"
+  business: "too many per hotel × month with three denominators, shortage (k − real) mean and p95"
 decision_rule: >
-  Geen modelkeuze op basis van deze tabel. De test is alleen diagnose. Zit op de validatie
-  minstens één hotel × maand van boosting boven 20 %, dan neemt de complexiteitsladder (3.7) een
-  per-hotelzekerheid als extra trede mee.
+  No model choice based on this table. The test is only for diagnosis. If at least one hotel × month
+  of boosting is above 20 % on the validation, the complexity ladder (E6) gets a certainty per hotel
+  as an extra step.

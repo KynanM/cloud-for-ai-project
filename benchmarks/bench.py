@@ -1,16 +1,16 @@
-"""De softwaremetriek meten: latency over het hele pad, met herhalingen. Zie docs/softwaremetric.md.
+"""Measure the software metric: latency over the whole path, repeated. See docs/softwaremetric.md.
 
-python -m benchmarks.bench --targets kern,cli --models boosting
-python -m benchmarks.bench --targets http --url http://127.0.0.1:8000 --workloads normaal
-python -m benchmarks.bench --summary          # alleen summary.csv opnieuw berekenen
+python -m benchmarks.bench --targets core,cli --models boosting
+python -m benchmarks.bench --targets http --url http://127.0.0.1:8000 --workloads normal
+python -m benchmarks.bench --summary          # only calculate summary.csv again
 
-Doelen:
-  kern  run_job() in dit proces: het pad zonder HTTP (10 opwarm + 200 gemeten)
-  cli   python -m src.predict als vers proces: imports, model laden, lezen, schrijven (30 keer)
-  http  POST /advice tegen een draaiende API: het hele pad, de primaire metriek (10 + 200)
+Targets:
+  core  run_job() in this process: the path without HTTP (10 warm-up + 200 measured)
+  cli   python -m src.predict as a new process: imports, load the model, read, write (30 times)
+  http  POST /advice to a running API: the whole path, the primary metric (10 + 200)
 
-Elke run is een rij in results/software/raw_runs.csv (aangevuld, nooit overschreven);
-summary.csv wordt telkens uit alle ruwe rijen opnieuw berekend.
+Every run is a row in results/software/raw_runs.csv (added to, never overwritten);
+summary.csv is calculated again from all raw rows each time.
 """
 
 import os
@@ -20,11 +20,11 @@ from pathlib import Path
 import yaml
 
 PROJECT = Path(__file__).resolve().parent.parent
-# Windows-console: tabellen met é, ë en → zonder UnicodeEncodeError
+# Windows console: tables with é, ë and → without a UnicodeEncodeError
 sys.stdout.reconfigure(encoding="utf-8")
 os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 BENCH = yaml.safe_load((PROJECT / "configs" / "benchmark.yaml").read_text(encoding="utf-8"))
-# Vóór numpy en scikit-learn geladen worden: de threadlimiet van de referentie-infrastructuur
+# Before numpy and scikit-learn are loaded: the thread limit of the reference infrastructure
 for _key, _value in BENCH["infrastructure"]["threads"].items():
     os.environ.setdefault(_key, str(_value))
 
@@ -55,7 +55,7 @@ KINDS = ["rule_of_thumb", "logreg", "boosting"]
 
 
 def cpu_model() -> str:
-    """De naam van de processor, voor bij de metingen."""
+    """The name of the processor, to store with the measurements."""
     if sys.platform == "win32":
         try:
             out = subprocess.run(
@@ -77,7 +77,7 @@ def cpu_model() -> str:
 
 
 def environment(target: str, infrastructure: dict | None = None) -> dict:
-    """Wat bij elke ruwe rij hoort: code, machine en limieten."""
+    """What belongs to every raw row: code, machine and limits."""
     infra = infrastructure or {"cpus": "host", "memory": "host"}
     return {
         "code_commit": commit(),
@@ -94,18 +94,18 @@ CPU_MODEL = cpu_model()
 
 
 def workloads() -> dict:
-    """De workloads uit results/software/workloads.json."""
+    """The workloads from results/software/workloads.json."""
     if not WORKLOADS.exists():
-        raise SystemExit("Geen workloads: eerst python -m benchmarks.workloads")
+        raise SystemExit("No workloads: run python -m benchmarks.workloads first")
     return json.loads(WORKLOADS.read_text(encoding="utf-8"))["workloads"]
 
 
 def bench_config(kind: str) -> Path:
-    """Een config voor `kind`, met model, advies en manifest in models/bench/<soort>/.
+    """A config for `kind`, with model, advice and manifest in models/bench/<kind>/.
 
-    De standaardconfig met alleen model.soort en de paden anders: zo meet elke soort hetzelfde
-    pad. Traint het model als het er nog niet is. De vuistregel haalt de poorten niet (ze is de
-    poort): die wordt getraind met --without-gates, alleen om te meten.
+    The default config with only model.kind and the paths changed, so that every kind measures the
+    same path. Trains the model if it is not there yet. The rule of thumb does not pass the gates
+    (it is the gate): it is trained with --without-gates, only to measure.
     """
     folder = MODEL_DIR / kind
     folder.mkdir(parents=True, exist_ok=True)
@@ -128,14 +128,14 @@ def bench_config(kind: str) -> Path:
 
 
 def hash_table(table: pd.DataFrame) -> str:
-    """Een korte hash van een advies, om te zien of elke herhaling hetzelfde gaf."""
+    """A short hash of an advice, to see whether every repetition gave the same."""
     return hashlib.sha256(table.to_csv(index=False).encode()).hexdigest()[:16]
 
 
 def measure_core(
     config: Path, kind: str, name: str, workload_file: dict, warmup: int, measured: int
 ) -> list:
-    """Meet run_job() in het proces zelf: opwarmen, dan `measured` keer."""
+    """Measure run_job() in the process itself: warm up, then `measured` times."""
     cfg = load_config(config)
     model = load_model(cfg["model"]["path"])
     settings = load_advice(cfg["model"]["advice_path"])
@@ -149,7 +149,7 @@ def measure_core(
         try:
             table = run_job(df.copy(), model, settings, cfg, night, timing, as_of=as_of).advice
             status, output = "ok", hash_table(table)
-        except Exception as error:  # noqa: BLE001 - een mislukte run is een meetresultaat
+        except Exception as error:  # noqa: BLE001 - a failed run is a measurement too
             status, output = f"fout: {type(error).__name__}", ""
         latency = (time.perf_counter_ns() - start) / 1e6
         reference = reference or output
@@ -175,7 +175,7 @@ def measure_core(
 
 
 def measure_cli(config: Path, kind: str, name: str, workload_file: dict, repetitions: int) -> list:
-    """Meet python -m src.predict als vers proces, met tijd en piekgeheugen."""
+    """Measure python -m src.predict as a new process, with time and peak memory."""
     rows, reference = [], None
     with tempfile.TemporaryDirectory() as tmp:
         for i in range(repetitions):
@@ -223,7 +223,7 @@ def measure_cli(config: Path, kind: str, name: str, workload_file: dict, repetit
 
 
 def request(df: pd.DataFrame, workload_file: dict) -> dict:
-    """Het JSON-lichaam van POST /advice voor een workload (zie src/serving/api.py)."""
+    """The JSON body of POST /advice for a workload (see src/serving/api.py)."""
     bookings = json.loads(df.to_json(orient="records"))
     night = pd.Timestamp(workload_file["night"])
     as_of = night - pd.Timedelta(days=load_config()["label"]["horizon_days"])
@@ -233,7 +233,7 @@ def request(df: pd.DataFrame, workload_file: dict) -> dict:
 def measure_http(
     url: str, kind: str, name: str, workload_file: dict, warmup: int, measured: int
 ) -> list:
-    """Meet POST /advice tegen een draaiende API (lokaal of in een container)."""
+    """Measure POST /advice to a running API (local or in a container)."""
     import httpx
 
     df = pd.read_csv(PROJECT / workload_file["file"])
@@ -272,7 +272,7 @@ def measure_http(
 
 
 def write_raw(rows: list[dict], session: str, basis: dict) -> None:
-    """Vul raw_runs.csv aan. Nieuwe kolommen? Dan wordt het bestand met de unie herschreven."""
+    """Add to raw_runs.csv. If there are new columns, the file is rewritten with all columns."""
     OUT.mkdir(parents=True, exist_ok=True)
     time = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     new = pd.DataFrame([{"session": session, "time": time, **basis, **r} for r in rows])
@@ -283,7 +283,7 @@ def write_raw(rows: list[dict], session: str, basis: dict) -> None:
 
 
 def bootstrap_p95(x: np.ndarray, seed: int = 42, repetitions: int = 2000) -> tuple[float, float]:
-    """95 %-interval van de p95, door de metingen opnieuw te trekken."""
+    """95 % interval of the p95, by resampling the measurements."""
     rng = np.random.default_rng(seed)
     draws = x[rng.integers(0, len(x), size=(repetitions, len(x)))]
     p95 = np.percentile(draws, 95, axis=1)
@@ -291,7 +291,7 @@ def bootstrap_p95(x: np.ndarray, seed: int = 42, repetitions: int = 2000) -> tup
 
 
 def summarize_group(keys: list, key: tuple, group: pd.DataFrame, slo: dict) -> dict:
-    """Eén rij van de samenvatting: latency (met interval op de p95), geheugen, fouten, SLO."""
+    """One row of the summary: latency (with an interval on the p95), memory, errors, SLO."""
     ok = group[group["status"] == "ok"]
     x = ok["latency_ms"].to_numpy(dtype=float)
     low, high = bootstrap_p95(x) if len(x) >= 10 else (np.nan, np.nan)
@@ -320,7 +320,7 @@ def summarize_group(keys: list, key: tuple, group: pd.DataFrame, slo: dict) -> d
 
 
 def slo_met(row: dict, p95: float, rss: float, slo: dict) -> bool:
-    """De SLO geldt voor de normale workload: p95, piekgeheugen, geen fouten, geldige uitvoer."""
+    """The SLO is for the normal workload: p95, peak memory, no errors, valid output."""
     return bool(
         row["workload"] == "normal"
         and p95 <= slo["p95_latency_ms"]
@@ -331,7 +331,7 @@ def slo_met(row: dict, p95: float, rss: float, slo: dict) -> bool:
 
 
 def summary() -> pd.DataFrame:
-    """Per sessie × doel × model × workload × infrastructuur: p50, p95 (met 95 %-interval), max."""
+    """Per session × target × model × workload × infrastructure: p50, p95 (95 % interval), max."""
     raw = pd.read_csv(RAW, low_memory=False)
     slo = BENCH["slo"]["normal"]
     keys = ["session", "target", "model", "workload", "cpus", "memory", "threads"]
@@ -344,15 +344,15 @@ def summary() -> pd.DataFrame:
 
 
 def read_arguments(argv: list[str]) -> argparse.Namespace:
-    """De opties van python -m benchmarks.bench (zie docs/softwaremetric.md)."""
-    parser = argparse.ArgumentParser(description="Meet de softwaremetriek.")
+    """The options of python -m benchmarks.bench (see docs/softwaremetric.md)."""
+    parser = argparse.ArgumentParser(description="Measure the software metric.")
     parser.add_argument("--targets", default="core,cli")
     parser.add_argument("--models", default="boosting")
     parser.add_argument("--workloads", default="smoke,normal,short_stay,long_stay,scale_10k")
     parser.add_argument("--url", default="http://127.0.0.1:8000")
     parser.add_argument("--session", default=datetime.now(UTC).strftime("%Y%m%dT%H%M%S"))
-    parser.add_argument("--cpus", help="voor http: de limiet van de container, voor de ruwe rij")
-    parser.add_argument("--memory", help="voor http: de limiet van de container")
+    parser.add_argument("--cpus", help="for http: the limit of the container, for the raw row")
+    parser.add_argument("--memory", help="for http: the limit of the container")
     parser.add_argument("--warmup", type=int, default=BENCH["repetitions"]["warm"]["warmup"])
     parser.add_argument("--measured", type=int, default=BENCH["repetitions"]["warm"]["measured"])
     parser.add_argument("--fresh", type=int, default=BENCH["repetitions"]["fresh_process"])
@@ -363,7 +363,7 @@ def read_arguments(argv: list[str]) -> argparse.Namespace:
 def measure_target(
     target: str, args, config, kind: str, name: str, workload_file: dict
 ) -> tuple[list, dict]:
-    """Meet één doel (kern, cli of http) en geef de ruwe rijen en de omgeving terug."""
+    """Measure one target (core, cli or http) and return the raw rows and the environment."""
     if target == "core":
         return measure_core(
             config, kind, name, workload_file, args.warmup, args.measured
@@ -378,7 +378,9 @@ def measure_target(
 
 
 def main(argv: list[str]) -> None:
-    """python -m benchmarks.bench: meet de gevraagde doelen, modellen en workloads, en vat samen."""
+    """python -m benchmarks.bench: measure the requested targets, models and workloads, and
+    summarise.
+    """
     args = read_arguments(argv)
     if args.summary:
         sys.stdout.write(summary().to_string(index=False) + "\n")
