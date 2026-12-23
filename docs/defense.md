@@ -63,6 +63,17 @@ one function, so they always give the same advice.
 - **What I would do differently now:** *to fill in*
 - **Where:** the build stage in `Dockerfile`, `health()` in `src/serving/api.py`
 
+## A red workflow stops a deploy
+
+- **What:** Render deploys `main` only after the jobs `test` and `image` are green.
+- **Proof:** in pull request 19 I removed, on purpose, the rule that a request holds at least one
+  booking. An empty list then gave a 500 instead of a 422. Two tests and the smoke test of the image
+  failed, so the mistake was stopped twice.
+- **Alternative:** deploy at every push. That is faster, but this mistake would have been live.
+- **Price:** a change is live a few minutes later, and a failing test also blocks an urgent fix.
+- **What I would do differently now:** *to fill in*
+- **Where:** `.github/workflows/ci.yml`, and Auto-Deploy "After CI Checks Pass" on Render
+
 ## Every prediction is logged with its full input
 
 - **What:** the API writes one JSON line per booking: all input fields, the probability, the latency
