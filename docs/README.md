@@ -28,7 +28,7 @@ Only needed to check a figure. The API does not need any of this.
 
 | Subject | Document |
 |---|---|
-| Every option that was compared, with its figures | [justification.md](justification.md) |
+| Every option that was compared, with its figures (still in Dutch) | [justification.md](justification.md) |
 | What is known on the decision date | [besliscontract.md](besliscontract.md), [label_beschikbaarheid.md](label_beschikbaarheid.md), `feature_beschikbaarheid.csv` |
 | The euros: assumptions and estimates | [business_assumptions.md](business_assumptions.md), [business_roi.md](business_roi.md) |
 | Speed and cost | [softwaremetric.md](softwaremetric.md), [optimalisaties.md](optimalisaties.md), [costs.md](costs.md) |
