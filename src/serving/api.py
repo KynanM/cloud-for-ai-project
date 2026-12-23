@@ -15,8 +15,9 @@ invalid request gets a 422 that says per field what is wrong; an unexpected erro
 only the run id. The stack trace is in the log, never in a response.
 
 Inference mode: batch, a whole night per request (docs/defense.md). The scheduled run is in
-.github/workflows/nightly.yml; this endpoint does the same calculation on request. The model is loaded once at startup; if it does not load, or model, advice
-and config do not belong together (manifest), the service does not start.
+.github/workflows/nightly.yml; this endpoint does the same calculation on request. The model is
+loaded once at startup; if it does not load, or model, advice and config do not belong together
+(manifest), the service does not start.
 """
 
 import logging
