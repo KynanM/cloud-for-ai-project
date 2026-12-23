@@ -74,6 +74,22 @@ one function, so they always give the same advice.
 - **What I would do differently now:** *to fill in*
 - **Where:** `.github/workflows/ci.yml`, and Auto-Deploy "After CI Checks Pass" on Render
 
+## The live URL can be tried without a manual
+
+- **What:** `/` goes to `/docs`, and `/docs` fills in a request that returns an advice: three
+  bookings, two of guests who cancelled before, give k = 1. Stays of more than 365 week or weekend nights and nights
+  outside 2015 to 2100 give a 422.
+- **Why:** the bare URL gave a 404, and the default values of `/docs` gave a 422, because a lead time
+  of 0 is outside the model. A stay of 1,000 billion nights or a night in the year 1 gave a 500,
+  because the date arithmetic overflowed. That is a mistake of the caller, so it needs a 422.
+- **Alternative:** catch the overflow where it happens. A bound per field is simpler, and the answer
+  names the field that is wrong.
+- **Price:** the limits are choices. The longest stay in the training data has 50 week nights, so 365
+  refuses no real booking.
+- **What I would do differently now:** *to fill in*
+- **Where:** `MAX_STAY` in `src/schema.py`; `EXAMPLE_ADVICE`, `AdviceRequest` and `root()` in
+  `src/serving/api.py`; tested in `tests/test_api.py`
+
 ## Every prediction is logged with its full input
 
 - **What:** the API writes one JSON line per booking: all input fields, the probability, the latency

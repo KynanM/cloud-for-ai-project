@@ -53,6 +53,10 @@ CUSTOMER_TYPES = ["Transient", "Transient-Party", "Contract", "Group"]
 ADR_PER_ROW = [pa.Check.lt(10_000)]
 # In days. The booking system does not take bookings more than three years ahead.
 LEAD_TIME_PER_ROW = [pa.Check.in_range(0, 3 * 365)]
+# In nights, for the weekend nights and for the week nights. The longest stay in the export has 50
+# week nights; more than a year is a typing error, and a huge number breaks the date arithmetic.
+MAX_STAY = 365
+STAY_PER_ROW = [pa.Check.in_range(0, MAX_STAY)]
 
 INPUT_DATA = pa.DataFrameSchema(
     {
@@ -61,8 +65,8 @@ INPUT_DATA = pa.DataFrameSchema(
         "arrival_date_year": pa.Column(int, pa.Check.ge(2015)),
         "arrival_date_month": pa.Column(str, pa.Check.isin(MONTHS)),
         "arrival_date_day_of_month": pa.Column(int, pa.Check.in_range(1, 31)),
-        "stays_in_weekend_nights": pa.Column(int, pa.Check.ge(0)),
-        "stays_in_week_nights": pa.Column(int, pa.Check.ge(0)),
+        "stays_in_weekend_nights": pa.Column(int, STAY_PER_ROW),
+        "stays_in_week_nights": pa.Column(int, STAY_PER_ROW),
         "adults": pa.Column(int, pa.Check.ge(0)),
         # A few empty values in the export, hence float. The pipeline fills them in.
         "children": pa.Column(float, pa.Check.ge(0), nullable=True),

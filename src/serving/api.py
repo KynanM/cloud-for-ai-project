@@ -6,6 +6,7 @@ docker run -p 8000:8000 overbooking
 POST /advice         all active bookings of one advice night → advice k per hotel
 POST /probabilities  probability per booking (without advice), to use the probabilities yourself
 GET  /health         does the service run, and with which model (run_id, commit)
+GET  /               redirects to /docs, so the bare URL shows something you can try
 GET  /docs           the documentation FastAPI makes from the type annotations (lesson 07 p. 13)
 
 Input validation in two layers: Pydantic per field (type, range, allowed values: the same rules as
@@ -29,7 +30,7 @@ import numpy as np
 import pandas as pd
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .. import schema
@@ -66,8 +67,8 @@ class Booking(BaseModel):
     arrival_date_year: int = Field(ge=2015)
     arrival_date_month: Month
     arrival_date_day_of_month: int = Field(ge=1, le=31)
-    stays_in_weekend_nights: int = Field(ge=0)
-    stays_in_week_nights: int = Field(ge=0)
+    stays_in_weekend_nights: int = Field(ge=0, le=schema.MAX_STAY)
+    stays_in_week_nights: int = Field(ge=0, le=schema.MAX_STAY)
     adults: int = Field(ge=0)
     children: float | None = Field(default=None, ge=0)
     babies: int = Field(ge=0)
@@ -85,8 +86,42 @@ class Booking(BaseModel):
     adr: float = Field(lt=10_000, description="price per night in euro")
 
 
+# The request that /docs fills in: three made-up bookings, two of guests who cancelled before.
+EXAMPLE_BOOKING = {
+    "hotel": "City Hotel",
+    "lead_time": 90,
+    "arrival_date_year": 2017,
+    "arrival_date_month": "August",
+    "arrival_date_day_of_month": 15,
+    "stays_in_weekend_nights": 0,
+    "stays_in_week_nights": 3,
+    "adults": 2,
+    "children": 0,
+    "babies": 0,
+    "meal": "BB",
+    "country": "PRT",
+    "market_segment": "Online TA",
+    "distribution_channel": "TA/TO",
+    "is_repeated_guest": 0,
+    "previous_cancellations": 0,
+    "previous_bookings_not_canceled": 0,
+    "reserved_room_type": "A",
+    "deposit_type": "No Deposit",
+    "customer_type": "Transient",
+    "agent": 9,
+    "adr": 120,
+}
+CANCELLED_BEFORE = {**EXAMPLE_BOOKING, "previous_cancellations": 1}
+EXAMPLE_BOOKINGS = [EXAMPLE_BOOKING, CANCELLED_BEFORE, CANCELLED_BEFORE]
+EXAMPLE_ADVICE = {"night": "2017-08-15", "as_of": "2017-07-16", "bookings": EXAMPLE_BOOKINGS}
+
+
 class AdviceRequest(BaseModel):
-    night: date = Field(description="the advice night")
+    model_config = ConfigDict(json_schema_extra={"example": EXAMPLE_ADVICE})
+
+    # The same first year as arrival_date_year. The last year is far enough for any real request
+    # and keeps the date arithmetic away from the last date Python knows.
+    night: date = Field(ge=date(2015, 1, 1), le=date(2100, 12, 31), description="the advice night")
     as_of: date | None = Field(
         default=None, description="the decision date: night − 30 days (contract A)"
     )
@@ -94,6 +129,8 @@ class AdviceRequest(BaseModel):
 
 
 class ProbabilitiesRequest(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"example": {"bookings": EXAMPLE_BOOKINGS}})
+
     bookings: list[Booking] = Field(min_length=1)
 
 
@@ -250,6 +287,12 @@ async def unexpected(request: Request, error: Exception):
         status_code=500,
         content={"error": "internal error", "run_id": state.manifest.get("run_id")},
     )
+
+
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    """The bare URL goes to the interactive documentation."""
+    return RedirectResponse("/docs")
 
 
 @app.get("/health")

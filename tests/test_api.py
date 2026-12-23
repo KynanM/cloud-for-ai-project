@@ -49,6 +49,27 @@ def request(bookings, **extra):
     return {"night": NIGHT, "as_of": AS_OF, "bookings": bookings, **extra}
 
 
+def test_root_redirects_to_the_docs(client):
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/docs"
+    assert client.get("/docs").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("path", "model"),
+    [("/advice", "AdviceRequest"), ("/probabilities", "ProbabilitiesRequest")],
+)
+def test_the_example_in_the_docs_works(client, path, model):
+    example = client.get("/openapi.json").json()["components"]["schemas"][model]["example"]
+    response = client.post(path, json=example)
+    assert response.status_code == 200, response.text
+    if path == "/advice":
+        content = response.json()
+        assert content["excluded"] == []
+        assert content["advice"][0]["k"] >= 1
+
+
 def test_health(client):
     response = client.get("/health")
     assert response.status_code == 200
@@ -89,6 +110,8 @@ def test_advies_is_dat_van_de_opdrachtregel(client, bookings, cfg):
         ("meal", "XX"),
         ("is_repeated_guest", 2),
         ("lead_time", "many"),
+        ("stays_in_weekend_nights", schema.MAX_STAY + 1),
+        ("stays_in_week_nights", 10**12),
     ],
 )
 def test_ongeldig_veld_geeft_422_met_de_veldnaam(client, bookings, field, value):
@@ -100,6 +123,19 @@ def test_ongeldig_veld_geeft_422_met_de_veldnaam(client, bookings, field, value)
     assert content["error"] == "invalid input"
     assert any(f"bookings.3.{field}" == f["field"] for f in content["fields"])
     assert "Traceback" not in response.text
+
+
+@pytest.mark.parametrize("night", ["0001-01-01", "2014-12-31", "2101-01-01"])
+def test_night_out_of_range_gives_422(client, bookings, night):
+    response = client.post("/advice", json={"night": night, "bookings": bookings})
+    assert response.status_code == 422
+    assert [f["field"] for f in response.json()["fields"]] == ["night"]
+
+
+def test_the_longest_allowed_stay_gives_an_advice(client, bookings):
+    longest = [dict(b) for b in bookings]
+    longest[0]["stays_in_week_nights"] = schema.MAX_STAY
+    assert client.post("/advice", json=request(longest)).status_code == 200
 
 
 def test_ontbrekend_veld(client, bookings):
