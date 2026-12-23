@@ -1,42 +1,48 @@
-# ADR 0001: waar het draait
+# ADR 0001: where it runs
 
-**Status:** punt 2 (Hugging Face) is op 22-12-2026 vervangen door Render, zie [defense.md](../defense.md). Rest aangenomen, 19-11-2026. **Context:** deel 3 (deployment), les 06 p. 18–19.
+**Status:** accepted on 2026-11-19. Decision 2 changed on 2026-12-22: Render instead of the platform
+planned in part 1. **Context:** part 3 (deployment), lesson 6 p. 18-19, lessons 9 and 10.
 
-## Vraag
+## Question
 
-Waar draait het advies: op de eigen machine, in de cloud, of op het toestel? En in welke vorm:
-een batchjob, of een service die altijd draait?
+Where does the advice run: on my own machine, in the cloud, or on the device? And in which form:
+a batch job, or a service that is always available?
 
-## Opties (les 06 p. 18)
+## Options (lesson 6 p. 18)
 
-| | On-premises: de eigen desktop | Cloud (bv. Cloud Run, Container Apps) | Op het toestel |
+| | On-premises: my own desktop | Cloud (such as Render) | On the device |
 |---|---|---|---|
-| Wie beheert | ik | de provider | de gebruiker |
-| Kost | eenmalig (de machine) + stroom | per gebruik, met gratis tier | bij de gebruiker |
-| Latency | kort netwerk | netwerk erbij | bijna nul |
-| Capaciteit | vast | schaalt, ook naar nul | weinig |
-| Beschikbaarheid | alleen als de pc aan is | altijd | — |
-| Past bij | ontwikkelen, meten, monitoren | een publieke URL zonder eigen machine | niet: het advies hangt af van alle boekingen van een nacht samen, die staan in het boekingssysteem |
+| Who manages it | I do | the provider | the user |
+| Cost | once (the machine) + electricity | per use or per month, with a free tier | for the user |
+| Latency | short network | network on top | almost zero |
+| Capacity | fixed | can grow with a paid plan | little |
+| Availability | only while the PC is on | without my PC | not applicable |
+| Fits | developing, measuring | a public URL without my own machine | no: the advice needs all bookings of a night together, and those are in the booking system |
 
-## Besluit
+## Decision
 
-1. **Lokaal (on-premises) voor alles wat gemeten en gecontroleerd moet worden:** training,
-   MLflow, de benchmarks, de compose-stack (`compose.yaml`: API, batchjob, nginx), de
-   monitoring en de replay. Vaste infrastructuur is precies wat de softwaremetriek nodig heeft
-   (les 06 p. 23, stap 1). Keuze van de student.
-2. **De publieke URL op een Hugging Face Space** (Docker SDK, gratis, de weg van les 9): hetzelfde
-   image als lokaal, gedeployed door GitHub Actions na een groene CI (taak 5.10). Een proces op de
-   desktop kan de eis "publiek bereikbaar, zonder installatie, tot na het mondeling" niet waarmaken.
-3. **Vorm:** een API die het model geladen houdt (`POST /advice`, batch per nacht). Daarnaast
-   dezelfde code als dagelijkse batchjob (`docker compose --profile job run --rm advice-job ...`),
-   voor wie het advies elke ochtend klaar wil hebben zonder een service te laten draaien. De
-   keuze tussen beide is gemeten in taak 5.5 (`results/serving/comparison.csv`).
+1. **Local for development and controlled measurements:** MLflow, the benchmarks, the compose stack
+   (`compose.yaml`: API, batch job, nginx) and the replay. The software metric needs fixed
+   infrastructure (lesson 6 p. 23, step 1).
+2. **The public URL on Render** (free instance, Frankfurt): Render builds the `Dockerfile` from
+   GitHub, and only after a green CI. The model is trained during that build. A process on my
+   desktop cannot meet the requirement of a public URL that works until after the oral exam. Why
+   Render and not another platform: [defense.md](../defense.md#render-built-from-github).
+3. **Form:** an API that keeps the model loaded (`POST /advice`, one batch per night). The same code
+   also runs as a daily batch job (`docker compose --profile job run --rm advice-job ...`), for a
+   hotel that wants the advice every morning without a running service. Both were measured:
+   `results/serving/comparison.csv`.
 
-## Gevolgen
+## Consequences
 
-- Lokaal: vaste capaciteit, geen beschikbaarheid als de pc uit staat; daarom niet de publieke URL.
-- De Space slaapt bij inactiviteit: de koude start telt (grens 60 s); een geplande aanroep houdt
-  ze warm en meet meteen of het advies op tijd is (deel-3-plan C5).
-- 100× meer verkeer (100 verzoeken per dag) past ruim op één container (taak 5.5); horizontaal
-  schalen (les 06 p. 19) is gemeten met `--scale api=N` achter nginx.
-- Geen GPU: een boommodel op honderden rijen heeft er geen voordeel bij (docs/optimalisaties.md).
+- The free instance sleeps after 15 minutes without traffic. The first request after that has to
+  wait until the service is awake, about a minute.
+- The disk of the free instance is lost at every deploy, restart and sleep. The prediction log
+  therefore also goes to the console, which Render shows under Logs.
+- The live model is a retraining of the same code. The commit in `/health` shows which code.
+- 100 times more traffic is 100 requests per day. Locally, one container with 0.5 vCPU handles 2
+  requests per second within the latency limit (`results/serving/load.csv`), so one instance is
+  enough. Scaling to more containers (lesson 6 p. 19) was measured locally behind nginx.
+- It is an ordinary Docker image, so it can move to another platform if Render changes its terms.
+- No GPU: a tree model on hundreds of rows gains nothing from it
+  ([optimalisaties.md](../optimalisaties.md)).

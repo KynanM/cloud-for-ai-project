@@ -1,98 +1,125 @@
-# Overboeken per hotel-nacht op basis van annulatiekansen
+# Overbooking per hotel night, based on cancellation probabilities
 
 [![ci](https://github.com/KynanM/cloud-for-ai-project/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KynanM/cloud-for-ai-project/actions/workflows/ci.yml)
 
 Cloud for AI, 2026-2027. Kynan Melsens
 
-## Wat doet dit project?
+**Live:** <https://cloud-for-ai-project.onrender.com/docs>
 
-Een hotel weet dat sommige gasten hun boeking annuleren. Dit programma schat hoeveel kamers
-daardoor in een bepaalde nacht vrijkomen, en adviseert hoeveel kamers het hotel extra mag
-verkopen.
+A hotel knows that some guests will cancel. This service estimates how many rooms that frees on a
+given night, 30 days ahead, and advises a number **k** per hotel: how many extra rooms it may sell.
+The service advises, the revenue manager decides.
 
-Je geeft een bestand met boekingen. Je krijgt per hotel een getal **k**: zoveel kamers mag het
-hotel extra verkopen. Het programma adviseert, de revenue manager beslist.
+## Try it
 
-Het is een onderzoeksproject op historische data (twee Portugese hotels, 2015–2017). Het advies
-is geen garantie dat er nooit een gast doorverwezen moet worden.
+The service runs on a free Render instance that sleeps after 15 minutes without traffic. The first
+request can then take a minute or more; open [/health](https://cloud-for-ai-project.onrender.com/health)
+to wake it up. That page also shows which commit and which model are running.
 
-**In cijfers.** Het model zit gemiddeld **4,72** annulaties naast per hotel-nacht (validatie,
-Q1 2017); de vuistregel van de revenue manager **6,36**. Het advies k mikt erop dat er in
-hoogstens 20 % van de nachten minder kamers vrijkomen dan k. **Per hotel niet overal:**
-City Hotel zit op de test op 22 % nachten met te veel kamers (validatie 6 %), Resort op 10 %
-(validatie 16 %).
+One request holds all active bookings of one night. This is the smallest valid one:
 
-## Resultaten (deel 2)
+```bash
+curl -X POST https://cloud-for-ai-project.onrender.com/advice \
+  -H "content-type: application/json" \
+  -d '{
+    "night": "2017-08-15",
+    "as_of": "2017-07-16",
+    "bookings": [{
+      "hotel": "City Hotel", "lead_time": 45,
+      "arrival_date_year": 2017, "arrival_date_month": "August", "arrival_date_day_of_month": 15,
+      "stays_in_weekend_nights": 1, "stays_in_week_nights": 2,
+      "adults": 2, "children": 0, "babies": 0, "meal": "BB", "country": "PRT",
+      "market_segment": "Online TA", "distribution_channel": "TA/TO",
+      "is_repeated_guest": 0, "previous_cancellations": 0, "previous_bookings_not_canceled": 0,
+      "reserved_room_type": "A", "deposit_type": "No Deposit", "customer_type": "Transient",
+      "agent": 9, "adr": 120.0
+    }]
+  }'
+```
 
-Drie modellen, met dezelfde split in de tijd en dezelfde metriek: de fout op het aantal
-annulaties per hotel-nacht (MAE, lager is beter).
+No terminal, or on Windows? Open [/docs](https://cloud-for-ai-project.onrender.com/docs), choose
+*POST /advice*, then *Try it out*, and paste the JSON between the single quotes.
 
-| Model | MAE validatie | MAE test |
+The answer, shortened:
+
+```json
+{
+  "night": "2017-08-15",
+  "as_of": "2017-07-16",
+  "confidence": 0.8,
+  "advice": [{"hotel": "City Hotel", "bookings": 1, "expected": 0.24, "k": 0}],
+  "excluded": []
+}
+```
+
+`expected` is the expected number of cancellations. `k` is 0 because one booking is too few to sell
+an extra room on. With the 62 City Hotel bookings in `data/new_bookings.csv`, k is 3 (see
+[below](#run-it-locally)).
+
+Invalid input gives a **422** that says what is wrong, for example an empty list of bookings. All
+endpoints, fields and error messages: [docs/usage.md](docs/usage.md).
+
+## Results
+
+Three models, with the same split in time and the same metric: the error on the number of
+cancellations per hotel night (MAE, lower is better).
+
+| Model | MAE validation | MAE test |
 |---|---|---|
-| vuistregel (baseline) | 6,36 | 6,87 |
-| logistische regressie | 5,77 | 5,35 |
-| **gradient boosting** | **4,72** | **5,11** |
+| rule of thumb (baseline) | 6.36 | 6.87 |
+| logistic regression | 5.77 | 5.35 |
+| **gradient boosting** | **4.72** | **5.11** |
 
-Gekozen: gradient boosting zonder het land, omdat het de laagste MAE op de validatie heeft en de
-test die volgorde bevestigt. Uitleg en alle cijfers: [rapport/rapport.md](rapport/rapport.md)
-en [docs/model.md](docs/model.md).
+On the validation period (Q1 2017) the model is off by **4.72** cancellations per hotel night,
+the rule of thumb of the revenue manager by **6.36**. The choice is gradient boosting without the
+guest's country: it has the lowest validation MAE of the models without country, and the test
+confirms the order.
 
-De AUC-poort staat op 0,60 (`model.minimum_auc` in `configs/default.yaml`), lager dan de 0,65
-uit het sjabloon van labo 5. Zonder land haalt logistische regressie 0,63 op de validatie en
-boosting 0,695; met 0,65 zou de poort het tweede model tegenhouden, terwijl de keuze tussen de
-modellen op de MAE per hotel-nacht valt en niet op de AUC.
+The advice aims for at most 20 % of the nights with fewer free rooms than k. It does not reach that
+for each hotel:
+City Hotel is above it on the test, at 22 % (validation 6 %), Resort Hotel is at 10 % (validation 16 %).
 
-## Wat heb je nodig?
+The AUC gate is 0.60 (`model.minimum_auc` in `configs/default.yaml`), lower than the 0.65 in the
+template of lab 5. Without country, logistic regression reaches 0.63 on the validation and boosting
+0.695. A gate of 0.65 would stop the second model, while the choice between the models depends on
+the MAE per hotel night, not on the AUC.
 
-- Git
-- Python 3.12 of hoger (de CI draait 3.13, de exacte versie staat in `.python-version`).
-  Python 3.11 werkt niet: numpy 2.5 vraagt minstens 3.12. Geen 3.12 of 3.13? Met `uv`:
-  `uv python install 3.13`, of de download van python.org
+All figures with their explanation: [rapport/rapport.md](rapport/rapport.md) and
+[docs/model.md](docs/model.md).
 
-Geen Docker, geen account, geen API-sleutel: de trainingsdata staat al in `data/`.
+## Run it locally
 
-## Zet het lokaal aan
+You need Git and Python 3.12 or newer. The CI uses 3.13; Python 3.11 does not work, because numpy
+2.5 needs at least 3.12. No Docker, account or API key: the training data is already in `data/`.
 
-Alles vanuit de hoofdmap van het project, niet vanuit `src/`. Je hoeft de venv niet te
-activeren: elke opdracht roept rechtstreeks de Python uit `.venv` aan.
+Run everything from the root of the project. You do not have to activate the venv.
 
 **Windows (PowerShell)**
 
 ```powershell
 git clone https://github.com/KynanM/cloud-for-ai-project.git
 cd cloud-for-ai-project
-py -3.13 -m venv .venv                # of py -3.12
+py -3.13 -m venv .venv                # or py -3.12
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m src.train
 .\.venv\Scripts\python.exe -m src.predict data/new_bookings.csv --night 2017-08-15 --as-of 2017-07-16 --output advice.csv
 ```
 
-**macOS en Linux**
+**macOS and Linux**
 
 ```bash
 git clone https://github.com/KynanM/cloud-for-ai-project.git
 cd cloud-for-ai-project
-python3.13 -m venv .venv                # of python3.12
+python3.13 -m venv .venv                # or python3.12
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m src.train
 .venv/bin/python -m src.predict data/new_bookings.csv --night 2017-08-15 --as-of 2017-07-16 --output advice.csv
 ```
 
-Wat de drie stappen doen:
-
-1. **Installeren**: wat deel 2 nodig heeft, met vaste versies: trainen, evalueren, voorspellen
-   en de tests van deel 2. Voor alles, ook deel 3 (MLflow, de API-tests) en het notebook, en exact
-   met hashes zoals de CI: `pip install --require-hashes -r requirements-dev.lock`
-   (meer in [docs/ontwikkelen.md](docs/ontwikkelen.md)).
-2. **Trainen** (±10 s): leert het model en schrijft het alleen weg als het alle kwaliteits- en
-   snelheidspoorten haalt.
-3. **Voorspellen**: het advies voor de nacht van 15 augustus 2017, beslist op 16 juli (30 dagen
-   ervoor).
-
-## Zo herken je dat het werkt
-
-Na het trainen staan er drie bestanden in `models/`: `model.joblib`, `advice.json` en
-`manifest.json`. Het voorspellen eindigt met:
+1. **Install:** the packages to train, evaluate and predict, with fixed versions.
+2. **Train** (about 10 s): saves the model in `models/`, only if it passes every quality and speed
+   gate.
+3. **Predict:** the advice for the night of 15 August 2017, decided 30 days earlier. It ends with:
 
 ```text
 Advice for the night of 15-08-2017 (confidence 80%):
@@ -100,84 +127,93 @@ Advice for the night of 15-08-2017 (confidence 80%):
   Resort Hotel   14 bookings, 1.1 cancellations expected: overbook 0 room(s)
 ```
 
-Het advies staat ook in `advice.csv`. Een regel `WARNING ... agent = 229.0` is een waarschuwing,
-geen fout: één boeking komt van een agent die het model nooit zag.
+The line `WARNING ... agent = 229.0` is not an error: one booking comes from an agent the model
+never saw.
 
-De tests draai je **na** het trainen. Zonder getraind model slaan de tests die een model nodig
-hebben over (*skipped*):
-
-```bash
-.venv/bin/python -m pytest -m "not part3"
-```
-
-Dat zijn de tests van deel 2. De tests van deel 3 (API, MLflow, monitoring) hebben de dev-lock
-nodig; daarmee draait `pytest` zonder `-m` alles. Voor een snelle controle (±10 s, zonder
-training, MLflow, API en opdrachtregel): `pytest -m "not slow"`.
-
-## Waar staat wat?
-
-Om deel 2 te begrijpen, lees je eerst deze bestanden, in deze volgorde:
-
-| Bestand | Wat |
-|---|---|
-| `notebooks/01_exploratie.ipynb` | de data verkennen: wat zit erin, wat is stuk, wat wordt het label |
-| `src/data.py` | de export inlezen, opschonen en het label op het beslismoment bepalen |
-| `src/schema.py` | de controle van de invoer met Pandera: kolommen, types en grenzen |
-| `src/train.py` | de split in de tijd, de modellen, de poorten, en het model wegschrijven |
-| `src/evaluate.py` | de drie modellen naast elkaar op de validatie en de test |
-| `src/predict.py` | `run_job()`: van een CSV met boekingen naar het advies k |
-| `src/nights.py` | van kansen per boeking naar het advies k per hotel-nacht |
-| `configs/default.yaml` | alle instellingen: features, split, model, advies. Geen code |
-
-Welke modules in `src/` bij deel 2 horen, en welke bij het onderzoek of bij deel 3:
-[docs/architectuur.md](docs/architectuur.md#alle-bestanden-één-zin-elk).
-
-Verder lezen:
-
-| Ik wil ... | Document |
-|---|---|
-| zien hoe de onderdelen samenwerken | [docs/architectuur.md](docs/architectuur.md) |
-| een CSV of de API gebruiken, een foutmelding begrijpen | [docs/usage.md](docs/usage.md) |
-| testen, trainen, het onderzoek opnieuw draaien | [docs/ontwikkelen.md](docs/ontwikkelen.md) |
-| deployen op Render, Docker, compose | [docs/deployment.md](docs/deployment.md) |
-| begrijpen waarom het model zo werkt, met alle resultaten | [docs/model.md](docs/model.md) |
-| elke keuze met haar opties en cijfers | [docs/justification.md](docs/justification.md) |
-| de rapporten | [rapport/rapport.md](rapport/rapport.md) (deel 2), [rapport/rapport_deel3.md](rapport/rapport_deel3.md) (deel 3) |
-
-## Deel 3 (in uitvoering)
-
-Deel 3 zet het model achter een webservice (`src/serving/api.py`) in een container.
-Eén advies duurt in de container **183 ms** (p95).
-
-### De API openen
-
-Hetzelfde advies via HTTP. Op Windows met `.\.venv\Scripts\python.exe`:
+**Start the API** (on Windows with `.\.venv\Scripts\python.exe`), then open
+<http://127.0.0.1:8000/docs>:
 
 ```bash
 .venv/bin/python -m uvicorn src.serving.api:app --port 8000
 ```
 
-Open daarna <http://127.0.0.1:8000/docs> om een verzoek te proberen, of
-<http://127.0.0.1:8000/health> om te zien welk model draait. Het programma blijft draaien in de
-terminal; `Ctrl+C` stopt het.
+**Run the tests** after training; without a model, the tests that need one are skipped:
 
-## Belangrijkste beperkingen
+```bash
+.venv/bin/python -m pytest -m "not part3"
+```
 
-- **De euro's zijn een proxy.** Ze kloppen als de nacht op het beslismoment precies volgeboekt is
-  en elke extra kamer verkocht wordt ([docs/business_assumptions.md](docs/business_assumptions.md)).
-- **Het land staat uit**, omdat het waarschijnlijk pas na het beslismoment ingevuld is. Segment en
-  agent wijzen er deels toch naar.
-- **Het risico per hotel en per maand** gaat soms over de grens van 20 %. Dat bewaakt de
-  monitoring ([docs/usage.md](docs/usage.md#monitoring)).
+The tests of part 3 (API, MLflow, monitoring) also need the development packages:
+`pip install --require-hashes -r requirements-dev.lock`. After that, `pytest` runs everything and
+`pytest -m "not slow"` is the quick check.
 
-De volledige lijst: [docs/model.md](docs/model.md#grenzen).
+## Deployment (part 3)
 
-## Data en licentie
+Every merge to `main` starts GitHub Actions: tests, training, and a build of the Docker image. Only
+if all of that is green, Render builds the image from this repository and puts it live. The model is
+trained during that build, so it is not in git.
+
+The service logs every prediction with its input, probability, latency and model version. From that
+log come the latency figures and the drift check.
+
+One advice takes **183 ms** (p95) in the container on 1 vCPU, measured on my own computer. The free
+Render instance is slower; those measurements are in the report of part 3.
+
+Setup and rollback: [docs/deployment.md](docs/deployment.md). Why Render:
+[docs/adr/0001-waar-het-draait.md](docs/adr/0001-waar-het-draait.md).
+
+## Where to find what
+
+| File or folder | What |
+|---|---|
+| `notebooks/01_exploratie.ipynb` | exploring the data: what is in it, what is broken, what becomes the label |
+| `src/data.py` | read the export, clean it, and determine the label at the decision date |
+| `src/schema.py` | the input rules with Pandera: columns, types and limits |
+| `src/train.py` | the split in time, the models, the gates, and saving the model |
+| `src/evaluate.py` | the three models side by side on validation and test |
+| `src/predict.py` | `run_job()`: from bookings to the advice k. The API and the command line both use it |
+| `src/nights.py` | from probabilities per booking to k per hotel night |
+| `src/serving/` | the API, the monitoring and the MLflow registry |
+| `src/research/`, `benchmarks/` | my own extension: experiments and speed measurements. The API does not need them |
+| `configs/default.yaml` | all settings: features, split, model, advice |
+| `tests/` | the tests that GitHub Actions runs |
+
+| I want to ... | Document |
+|---|---|
+| read the reports (Dutch) | [part 2](rapport/rapport.md), [part 3](rapport/rapport_deel3.md) |
+| know why it is built this way | [docs/defense.md](docs/defense.md) |
+| see how the parts work together | [docs/architectuur.md](docs/architectuur.md) |
+| understand the model, with all results | [docs/model.md](docs/model.md) |
+| see every choice with its options and figures | [docs/justification.md](docs/justification.md) |
+| test, train or repeat the research | [docs/ontwikkelen.md](docs/ontwikkelen.md) |
+
+Some of the documents in `docs/` are still in Dutch.
+
+### Reading the report of part 2?
+
+After part 2, the files got English names. The report mentions the old ones, such as
+`resultaten/evaluatie.csv`. The tag
+[`part-2`](https://github.com/KynanM/cloud-for-ai-project/tree/part-2) shows the repository as it was
+then, with every file under the name in the report.
+
+## Main limitations
+
+- **It is a study on historical data:** two Portuguese hotels, 2015 to 2017. The advice does not
+  guarantee that no guest ever has to be moved to another hotel.
+- **The euros are a proxy.** They hold if the night is exactly full at the decision date and every
+  extra room is sold ([docs/business_assumptions.md](docs/business_assumptions.md)).
+- **Country is not used,** because it was probably filled in after the decision date. Segment and
+  agent still partly point to it.
+- **The risk per hotel and per month** sometimes exceeds the limit of 20 %. The monitoring checks
+  that once the real cancellations are known ([docs/usage.md](docs/usage.md#monitoring)).
+
+The full list: [docs/model.md](docs/model.md#grenzen).
+
+## Data and license
 
 - **Dataset:** *Hotel booking demand* (Antonio, Almeida & Nunes, 2019, *Data in Brief* 22,
   <https://doi.org/10.1016/j.dib.2018.11.126>), via
-  [Kaggle](https://www.kaggle.com/datasets/jessemostipak/hotel-booking-demand). Licentie op
-  Kaggle: Attribution 4.0 International (CC BY 4.0). Staat in `data/hotel_bookings.csv`.
-- **Code:** geschreven voor het vak Cloud for AI (VIVES, 2026-2027); er is geen aparte licentie
-  voor de code.
+  [Kaggle](https://www.kaggle.com/datasets/jessemostipak/hotel-booking-demand). License on Kaggle:
+  Attribution 4.0 International (CC BY 4.0). It is in `data/hotel_bookings.csv`.
+- **Code:** written for the course Cloud for AI (VIVES, 2026-2027). It has no separate license.
 - **Contact:** Kynan Melsens, kynan.melsens@student.vives.be

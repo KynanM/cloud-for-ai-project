@@ -155,9 +155,14 @@ def value_out_source(row: dict) -> float:
     return float(operation(series_)) * float(row["scale"])
 
 
-def to_text(value: float, decimals: int) -> str:
-    """Zoals in de documentatie: komma, duizendtallen met een spatie, min als − (U+2212)."""
-    text = f"{abs(value):,.{decimals}f}".replace(",", " ").replace(".", ",")
+def to_text(value: float, decimals: int, document: str) -> str:
+    """Zoals in de documentatie: komma, duizendtallen met een spatie, min als − (U+2212).
+
+    De README is Engels en schrijft een decimale punt.
+    """
+    text = f"{abs(value):,.{decimals}f}"
+    if document != "README.md":
+        text = text.replace(",", " ").replace(".", ",")
     return ("−" if round(value, decimals) < 0 else "") + text
 
 
@@ -165,7 +170,8 @@ def stands_behind_the_anchor(row: dict, text: str) -> bool:
     spot = text.find(row["anchor"])
     assert spot >= 0, f"{row['id']}: anker niet gevonden in {row['document']}"
     after = text[spot + len(row["anchor"]) : spot + len(row["anchor"]) + WINDOW]
-    expected = to_text(value_out_source(row), int(row["decimals"])) + (row["behind"] or "")
+    number = to_text(value_out_source(row), int(row["decimals"]), row["document"])
+    expected = number + (row["behind"] or "")
     return after.startswith(expected)
 
 
@@ -177,7 +183,7 @@ def semantic_rows() -> list[dict]:
 @pytest.mark.parametrize("row", semantic_rows(), ids=lambda r: r["id"])
 def test_het_juiste_getal_op_de_juiste_plek(row):
     text = (PROJECT / row["document"]).read_text(encoding="utf-8")
-    expected = to_text(value_out_source(row), int(row["decimals"]))
+    expected = to_text(value_out_source(row), int(row["decimals"]), row["document"])
     assert stands_behind_the_anchor(row, text), (
         f"{row['document']}: na '{row['anchor']}' hoort {expected} te staan ({row['file']})"
     )

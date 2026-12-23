@@ -137,4 +137,6 @@ are the versions that run. Going back would mean regenerating and retesting ever
 - **Price:** one large change, and the API changed: `/advies` is now `/advice`, `/kansen` is now
   `/probabilities`. Nothing was live yet, so nobody was using the old names.
 - **Exception:** the reports in `rapport/` stay Dutch.
+- **Old names:** the report of part 2 mentions files that now have another name. The tag `part-2`
+  points to the last commit before I submitted it, where they all still exist.
 - **What I would do differently now:** *to fill in*
