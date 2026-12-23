@@ -123,8 +123,10 @@ een variabele in je terminal of in Docker.
 The figures for the report, measured on the live service:
 
 ```bash
-python -m benchmarks.live https://<service>.onrender.com   # 30 normal nights and 1 shifted one
-python -m src.serving.monitoring report --log render.log   # copy the lines from Logs on Render
+render logs -r <service id> --tail -o text > live.log           # Render CLI, in a second window (cmd)
+python -m benchmarks.live https://<service>.onrender.com        # 30 normal nights and 1 shifted one
+python -m src.serving.monitoring report --log live.log
+python -m benchmarks.live_load https://<service>.onrender.com   # time per phase, and 1 to 8 callers
 ```
 
 `report` gives the number of requests and predictions, the median and p95 of the latency, the

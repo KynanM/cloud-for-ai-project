@@ -124,6 +124,25 @@ one function, so they always give the same advice.
 - **What I would do differently now:** *to fill in*
 - **Where:** `report()` and `drift_thresholds()` in `src/serving/monitoring.py`
 
+## The live service breaks on latency first
+
+- **What:** one normal night of 358 bookings, sent by 1, 2, 4 and 8 callers at once.
+- **Result on Render (2026-12-23):** no errors, but about one advice per second, however many callers
+  there are. The p95 inside the service goes from 552 ms with one caller to 2,374 ms with four. So
+  the processor is the bottleneck: the free instance has 0.1 CPU (lab 9).
+- **Is the limit of 1,000 ms met?** From bookings to advice, the definition in the report of part 2:
+  yes, p95 575 ms. From request to response, the definition in `configs/benchmark.yaml`: no, p95
+  1,282 ms. That limit was set for a machine with 1 CPU, before the first measurement, so I did not
+  move it afterwards.
+- **Where the time goes:** 396 of the 989 ms is the service itself: checking the input (151 ms),
+  predicting (103 ms) and adding up per night (94 ms). The rest is outside that clock, and
+  the network is a small part of it (`/health` answers in 46 ms). It is probably reading the JSON
+  and writing one log line per booking. I did not measure those two separately.
+- **Solution when it gets busy:** a faster instance, or several next to each other. The free plan
+  allows one.
+- **What I would do differently now:** *to fill in*
+- **Where:** `benchmarks/live_load.py`, `results/serving/live_load.csv`
+
 ## MLflow compares the models and keeps the chosen one
 
 - **What:** `python -m src.serving.registry` makes one MLflow run per model (rule of thumb, logistic
