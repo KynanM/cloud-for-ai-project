@@ -196,18 +196,17 @@ the local API to 0.5 vCPU / 512 MB, the smallest combination that stays within t
 |---|---|---|---|
 | Advice (core) | `run_job()` in `src/predict.py` | shared by API and batch | `tests/test_job.py` |
 | API | `src/serving/api.py` | `uvicorn`, in the image (`Dockerfile`) | `tests/test_api.py`, `error_behaviour.csv` |
-| Batch job | `src/predict.py` | `docker compose --profile job run --rm advice-job <csv> --night ... --as-of ... --output output/advice.csv` | `results/serving/batchjob.csv` |
+| Nightly batch | `.github/workflows/nightly.yml` | GitHub Actions, every night, or by hand | `advice.csv` with each run |
+| Batch job in a container | `src/predict.py` | `docker compose --profile job run --rm advice-job <csv> --night ... --as-of ... --output output/advice.csv` | `results/serving/batchjob.csv` |
 | Scaling | `infra/nginx.conf` | `docker compose --profile scale up -d --scale api=4` | `results/serving/load.csv` |
 | Experiments and registry | `src/serving/tracking.py`, `src/serving/registry.py` | MLflow (local SQLite) | `results/runs.csv` |
 | Release gates | `src/gates.py` | in `src.train`, before saving | `models/manifest.json`, `tests/test_gates.py` |
 | Monitoring | `src/serving/monitoring.py` | after the daily batch: `python -m src.serving.monitoring check` | `tests/test_monitoring.py`, `results/monitoring/` |
 | CI and deploy | `.github/workflows/ci.yml` | GitHub Actions, then Render | — |
 
-## Scheduling on Windows (not set up automatically)
+## The nightly batch
 
-The Windows Task Scheduler can run the daily batch and the check. This command creates such a task. I
-deliberately did not run it, because it changes a permanent setting on the machine:
-
-```powershell
-schtasks /Create /TN "Overbooking advice" /SC DAILY /ST 06:00 /TR "cmd /c cd /d C:\path\to\cloud-for-ai-project && docker compose --profile job run --rm advice-job input_data/today.csv --output output/advice.csv && .venv\Scripts\python.exe -m src.serving.monitoring check"
-```
+`.github/workflows/nightly.yml` runs every night at 03:17 UTC on GitHub Actions: train, calculate the
+advice with `src.predict`, and keep `advice.csv` for 90 days with the run. The input is the example
+export, because the dataset stops in 2017. A hotel replaces it by the export of that night. Why it is
+set up this way: [defense.md](defense.md#batch-one-night-at-a-time).
