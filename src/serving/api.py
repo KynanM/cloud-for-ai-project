@@ -90,11 +90,11 @@ class AdviceRequest(BaseModel):
     as_of: date | None = Field(
         default=None, description="the decision date: night − 30 days (contract A)"
     )
-    bookings: list[Booking] = Field(min_length=1)
+    bookings: list[Booking]
 
 
 class ProbabilitiesRequest(BaseModel):
-    bookings: list[Booking] = Field(min_length=1)
+    bookings: list[Booking]
 
 
 class State:
