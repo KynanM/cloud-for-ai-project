@@ -1,4 +1,4 @@
-"""The model behind an endpoint (part 3). Batch: one request with all bookings of a night.
+"""The model behind an endpoint (part 3). Online: one request with all bookings of a night.
 
 uvicorn src.serving.api:app --host 0.0.0.0 --port 8000
 docker run -p 8000:8000 overbooking
@@ -14,8 +14,9 @@ schema.INPUT_DATA, tested in tests/test_api.py), then Pandera and the scope chec
 invalid request gets a 422 that says per field what is wrong; an unexpected error gives a 500 with
 only the run id. The stack trace is in the log, never in a response.
 
-Inference mode: batch (docs/justification.md). The model is loaded once at startup; if it does not
-load, or model, advice and config do not belong together (manifest), the service does not start.
+Inference mode: online, a whole night per request (docs/defense.md). The model is loaded once at
+startup; if it does not load, or model, advice and config do not belong together (manifest), the
+service does not start.
 """
 
 import logging
