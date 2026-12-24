@@ -223,15 +223,19 @@ On this night 24 of those bookings really cancelled, so k = 26 was two rooms too
   calculation on request: `run_job()`, a whole night per request. Calculating again only makes sense
   on the decision day itself, because `src/scope.py` accepts no other decision date. The limit of
   1,000 ms is for this case only, where somebody does wait.
-- **Does it run at night now?** Yes, on GitHub Actions, every night at 03:17 UTC. The workflow trains
-  the model, calculates the advice with the same `run_job()`, and keeps `advice.csv` for 90 days. That
-  is what lesson 6 calls batch: a fixed schedule, computed beforehand, and stored. The dataset stops
-  in 2017, so the input is the example export and the advice is the same every night. It shows that
-  the route works, not that a hotel uses it. Render still calculates only when somebody calls it.
+- **Does it run at night now?** It is scheduled on GitHub Actions for 03:17 UTC every night. On the
+  first night, 24 December 2026, GitHub had not started it almost six hours later; started by hand
+  it works (run 51394391192). The workflow trains the model, calculates the advice with the same
+  `run_job()`, and keeps `advice.csv` for 90 days. That is what lesson 6 calls batch: a fixed
+  schedule, computed beforehand, and stored. The dataset stops in 2017, so the input is the example
+  export and the advice is the same every night. It shows that the route works, not that a hotel
+  uses it. Render still calculates only when somebody calls it.
 - **How long does it take?** 3.9 s per advice with a fresh container, measured on my own computer
   (`results/serving/comparison.csv`).
 - **Why GitHub Actions and not Render?** It is free, and the test workflow already runs there. GitHub
-  can start a scheduled run late, which does not matter for a decision 30 days ahead.
+  does not guarantee the time: a scheduled run can start hours late or be skipped. Late does not
+  matter for a decision 30 days ahead. A skipped night does, so a real hotel needs a scheduler that
+  reports a missed run.
 - **Alternative:** online, one call per booking. For 358 bookings that took 31.6 s, against 187 ms in
   one call (measured locally, `results/software/mode.csv`), because every call has a fixed cost.
 - **Price:** the advice does not know what happened after the calculation. In the triangle of lesson 6
