@@ -224,11 +224,12 @@ On this night 24 of those bookings really cancelled, so k = 26 was two rooms too
   on the decision day itself, because `src/scope.py` accepts no other decision date. The limit of
   1,000 ms is for this case only, where somebody does wait.
 - **Does it run at night now?** It is scheduled on GitHub Actions for 03:17 UTC every night. On the
-  first night, 24 December 2026, GitHub had not started it six hours later; started by hand it works
-  (run 51394391192). The workflow trains the model, calculates the advice with the same `run_job()`, and keeps `advice.csv` for 90 days. That
-  is what lesson 6 calls batch: a fixed schedule, computed beforehand, and stored. The dataset stops
-  in 2017, so the input is the example export and the advice is the same every night. It shows that
-  the route works, not that a hotel uses it. Render still calculates only when somebody calls it.
+  first night, 24 December 2026, GitHub had not started it almost six hours later; started by hand
+  it works (run 51394391192). The workflow trains the model, calculates the advice with the same
+  `run_job()`, and keeps `advice.csv` for 90 days. That is what lesson 6 calls batch: a fixed
+  schedule, computed beforehand, and stored. The dataset stops in 2017, so the input is the example
+  export and the advice is the same every night. It shows that the route works, not that a hotel
+  uses it. Render still calculates only when somebody calls it.
 - **How long does it take?** 3.9 s per advice with a fresh container, measured on my own computer
   (`results/serving/comparison.csv`).
 - **Why GitHub Actions and not Render?** It is free, and the test workflow already runs there. GitHub
