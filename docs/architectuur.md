@@ -196,7 +196,7 @@ the local API to 0.5 vCPU / 512 MB, the smallest combination that stays within t
 |---|---|---|---|
 | Advice (core) | `run_job()` in `src/predict.py` | shared by API and batch | `tests/test_job.py` |
 | API | `src/serving/api.py` | `uvicorn`, in the image (`Dockerfile`) | `tests/test_api.py`, `error_behaviour.csv` |
-| Nightly batch | `.github/workflows/nightly.yml` | GitHub Actions, every night, or by hand | `advice.csv` with each run |
+| Nightly batch | `.github/workflows/nightly.yml` | GitHub Actions, scheduled every night, or by hand | `advice.csv` with each run |
 | Batch job in a container | `src/predict.py` | `docker compose --profile job run --rm advice-job <csv> --night ... --as-of ... --output output/advice.csv` | `results/serving/batchjob.csv` |
 | Scaling | `infra/nginx.conf` | `docker compose --profile scale up -d --scale api=4` | `results/serving/load.csv` |
 | Experiments and registry | `src/serving/tracking.py`, `src/serving/registry.py` | MLflow (local SQLite) | `results/runs.csv` |
@@ -206,7 +206,7 @@ the local API to 0.5 vCPU / 512 MB, the smallest combination that stays within t
 
 ## The nightly batch
 
-`.github/workflows/nightly.yml` runs every night at 03:17 UTC on GitHub Actions: train, calculate the
+`.github/workflows/nightly.yml` is scheduled every night at 03:17 UTC on GitHub Actions: train, calculate the
 advice with `src.predict`, and keep `advice.csv` for 90 days with the run. The input is the example
 export, because the dataset stops in 2017. A hotel replaces it by the export of that night. Why it is
 set up this way: [defense.md](defense.md#batch-one-night-at-a-time).

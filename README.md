@@ -178,8 +178,8 @@ One advice takes **183 ms** (p95) in the container on 1 vCPU, measured on my own
 is over my limit of 1,000 ms, which I set for 1 vCPU. What that means:
 [docs/defense.md](docs/defense.md#the-live-service-breaks-on-latency-first).
 
-**Batch.** Every night `.github/workflows/nightly.yml` calculates the advice for one example night and
-keeps it as `advice.csv` with the run. The live URL does the same calculation on request.
+**Batch.** `.github/workflows/nightly.yml` is scheduled every night. It calculates the advice for one
+example night and keeps it as `advice.csv` with the run. The live URL does the same calculation on request.
 
 Setup and rollback: [docs/deployment.md](docs/deployment.md). Why Render:
 [docs/adr/0001-waar-het-draait.md](docs/adr/0001-waar-het-draait.md).
@@ -199,7 +199,7 @@ Setup and rollback: [docs/deployment.md](docs/deployment.md). Why Render:
 | `src/research/`, `benchmarks/` | my own extension: experiments and speed measurements. The API does not need them |
 | `configs/default.yaml` | all settings: features, split, model, advice |
 | `tests/` | the tests that GitHub Actions runs |
-| `.github/workflows/` | `ci.yml` tests and builds every change; `nightly.yml` calculates the advice every night |
+| `.github/workflows/` | `ci.yml` tests and builds every change; `nightly.yml` is scheduled to calculate the advice every night |
 
 New here? Read this page, then [docs/defense.md](docs/defense.md). That is enough to understand the
 project. [docs/README.md](docs/README.md) says what every other document is for.
