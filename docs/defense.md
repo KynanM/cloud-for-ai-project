@@ -223,9 +223,9 @@ On this night 24 of those bookings really cancelled, so k = 26 was two rooms too
   calculation on request: `run_job()`, a whole night per request. Calculating again only makes sense
   on the decision day itself, because `src/scope.py` accepts no other decision date. The limit of
   1,000 ms is for this case only, where somebody does wait.
-- **Does it run at night now?** It is scheduled on GitHub Actions for 03:17 UTC every night. On the
-  first night, 24 December 2026, GitHub had not started it almost six hours later; started by hand
-  it works (run 51394391192). The workflow trains the model, calculates the advice with the same
+- **Does it run at night now?** It is scheduled on GitHub Actions for 03:17 UTC every night. The
+  first scheduled run succeeded, but GitHub started it at 10:26 UTC on 24 December 2026, about seven
+  hours late (run 51565458101). The workflow trains the model, calculates the advice with the same
   `run_job()`, and keeps `advice.csv` for 90 days. That is what lesson 6 calls batch: a fixed
   schedule, computed beforehand, and stored. The dataset stops in 2017, so the input is the example
   export and the advice is the same every night. It shows that the route works, not that a hotel
