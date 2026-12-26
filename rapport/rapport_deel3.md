@@ -37,7 +37,7 @@ Batch betekent: alle boekingen van een nacht samen berekenen, op een vast moment
 
 **Waarom dan toch een endpoint?** De opdracht vraagt een URL. Annuleert er op de beslisdag zelf nog een boeking, dan kan de revenue manager het advies er opnieuw opvragen. Alleen dan wacht er iemand, en daarvoor dient de grens van 1.000 ms uit deel 2. Batchjob en endpoint gebruiken dezelfde functie, `run_job()` in `src/predict.py`.
 
-**De planning.** GitHub Actions is ingesteld om het advies elke nacht te berekenen en 90 dagen te bewaren (`nightly.yml`). De eerste geplande run lukte op 24 december, maar GitHub startte hem zeven uur te laat. Met een beslissing 30 dagen vooraf is dat geen probleem. De dataset stopt in 2017, dus de invoer is een voorbeeldbestand en het advies is telkens hetzelfde. Een echt hotel levert de boekingen van die nacht aan en bewaart de adviezen in een database.
+**De planning.** GitHub Actions is ingesteld om het advies elke nacht te berekenen en 90 dagen te bewaren (`nightly.yml`). De eerste twee geplande runs, op 24 en 25 december, lukten, maar GitHub startte ze zeven uur te laat. Met een beslissing 30 dagen vooraf is dat geen probleem. De dataset stopt in 2017, dus de invoer is een voorbeeldbestand en het advies is telkens hetzelfde. Een echt hotel levert de boekingen van die nacht aan en bewaart de adviezen in een database.
 
 ## 3. Latency en kost
 
@@ -52,7 +52,7 @@ Ik mat de p95-latency uit deel 2 opnieuw op Render, met 31 verzoeken:
 
 **Waar gaat de tijd naartoe?** Bij 16 verzoeken met 358 boekingen was de mediaan in de dienst 396 ms: 151 ms voor de controle van de invoer, 103 ms voor het voorspellen en 94 ms voor het optellen per nacht. Daarbuiten ging nog bijna 600 ms verloren. Een klein deel daarvan is het netwerk (`/health` antwoordt in 46 ms), de rest vermoedelijk het lezen van de JSON en het schrijven van 358 logregels (niet apart gemeten).
 
-**De koude start.** Na 15 minuten zonder verkeer slaapt de dienst. Het eerste verzoek daarna wacht tot hij wakker is: hoogstens 70 seconden in mijn test op 23 december.
+**De koude start.** Na 15 minuten zonder verkeer slaapt de dienst. Het eerste verzoek daarna wacht tot hij wakker is: 32 seconden in mijn test op 26 december, en hoogstens 70 seconden op 23 december.
 
 **Honderd keer meer verkeer** is 100 verzoeken per dag in plaats van één. Dat is minder dan twee minuten rekenwerk. Render geeft 750 gratis uren per maand, en een maand telt er hoogstens 744. Met één gratis dienst blijft de kost dus 0 euro. Zonder slaapstand kost de kleinste machine 7 dollar per maand (render.com/pricing, 23-12-2026).
 
@@ -71,7 +71,7 @@ De dienst draait in de cloud, bij Render in Frankfurt. Mijn eigen pc (on-premise
 
 **De latency breekt eerst.** Alle 64 verzoeken kregen een antwoord, maar de dienst haalt nooit meer dan ongeveer één advies per seconde. De processor is de flessenhals. De oplossing is meer machines naast elkaar: lokaal hield één container 2 verzoeken per seconde binnen de grens, en twee containers 8 (`results/serving/load.csv`). Gratis laat Render maar één machine toe.
 
-**Een zwak punt.** Op 23 december werd de dienst een keer niet wakker uit de slaapstand. Opnieuw deployen loste het op, en later die ochtend werd hij wel vanzelf wakker. De oorzaak ken ik niet. In echt gebruik neem ik een machine zonder slaapstand.
+**Een zwak punt.** Op 23 december werd de dienst een keer niet wakker uit de slaapstand, en opnieuw deployen loste het op. De oorzaak ken ik niet. Daarna werd hij telkens vanzelf wakker, ook op 26 december. In echt gebruik neem ik een machine zonder slaapstand.
 
 ## 5. Monitoring
 
