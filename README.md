@@ -98,7 +98,7 @@ All figures with their explanation: [rapport/rapport.md](rapport/rapport.md) and
 | One request holds all bookings of a night | k depends on all of them together. One call takes 187 ms, one call per booking 31.6 s | `results/software/mode.csv` |
 | Render, built from GitHub | it is free, and it only deploys after a green CI | [docs/defense.md](docs/defense.md#render-built-from-github) |
 | Train during the Docker build | the model is not in git, and a model that fails a gate never goes live | [docs/defense.md](docs/defense.md#the-model-is-trained-during-the-docker-build) |
-| Drift threshold per column | one normal night always differs from a whole year, so the usual 0.2 would raise an alarm every day | [docs/defense.md](docs/defense.md#monitoring-is-measured-from-the-log-of-the-service) |
+| Drift threshold per column | one normal night always differs from a whole year, so the 0.25 of lesson 10 would raise an alarm every day | [docs/defense.md](docs/defense.md#monitoring-is-measured-from-the-log-of-the-service) |
 
 Alternatives and prices of the choices for part 3: [docs/defense.md](docs/defense.md).
 

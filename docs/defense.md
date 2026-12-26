@@ -223,13 +223,14 @@ On this night 24 of those bookings really cancelled, so k = 26 was two rooms too
   calculation on request: `run_job()`, a whole night per request. Calculating again only makes sense
   on the decision day itself, because `src/scope.py` accepts no other decision date. The limit of
   1,000 ms is for this case only, where somebody does wait.
-- **Does it run at night now?** It is scheduled on GitHub Actions for 03:17 UTC every night. On the
-  first night, 24 December 2026, GitHub had not started it almost six hours later; started by hand
-  it works (run 51394391192). The workflow trains the model, calculates the advice with the same
-  `run_job()`, and keeps `advice.csv` for 90 days. That is what lesson 6 calls batch: a fixed
-  schedule, computed beforehand, and stored. The dataset stops in 2017, so the input is the example
-  export and the advice is the same every night. It shows that the route works, not that a hotel
-  uses it. Render still calculates only when somebody calls it.
+- **Does it run at night now?** It is scheduled on GitHub Actions for 03:17 UTC every night. The
+  first two scheduled runs succeeded, but GitHub started both about seven hours late: at 10:26 UTC
+  on 24 December 2026 (run 51565458101) and at 10:38 UTC on 25 December (run 51771745793). The
+  workflow trains the model, calculates the advice with the same `run_job()`, and keeps `advice.csv`
+  for 90 days. That is what lesson 6 calls batch: a fixed schedule, computed beforehand, and stored.
+  The dataset stops in 2017, so the input is the example export and the advice is the same every
+  night. It shows that the route works, not that a hotel uses it. Render still calculates only when
+  somebody calls it.
 - **How long does it take?** 3.9 s per advice with a fresh container, measured on my own computer
   (`results/serving/comparison.csv`).
 - **Why GitHub Actions and not Render?** It is free, and the test workflow already runs there. GitHub
@@ -334,9 +335,10 @@ On this night 24 of those bookings really cancelled, so k = 26 was two rooms too
   the latency, distribution of the predictions, and drift.
 - **Why from the log:** it shows what really happened on Render, not what a separate test measured.
   The latency is that of the API itself; `benchmarks/live.py` also shows what the caller sees.
-- **Drift:** PSI per column against the training data. The usual limit of 0.2 does not work here: the
-  bookings of one normal night already score 0.59 on price. So each column has its own threshold,
-  1.5 times the highest value of a normal night in the validation period.
+- **Drift:** PSI per column against the training data. Lesson 10 calls a PSI above 0.25 drift. That
+  limit does not work here: the bookings of one normal night already score 0.59 on price. So each
+  column has its own threshold: 1.5 times the highest value of a normal night in the validation
+  period, and never below 0.2.
 - **Proof that it works:** `benchmarks/live.py` sends one request with the price per stay instead of
   per night. The schema accepts it, the drift check must flag it.
 - **What can only be measured later:** the MAE per hotel-night. The advice is given 30 days before
