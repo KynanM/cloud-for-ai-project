@@ -21,7 +21,7 @@ POST /advice
 ```
 
 - **Zelf proberen:** op `/docs` staat een voorbeeld klaar. Kies *POST /advice*, *Try it out* en *Execute*.
-- **Foute invoer** geeft een 422 met het veld en de reden, nooit een stacktrace. Dat testte ik op de live dienst.
+- **Foute invoer** geeft een 422 met het veld en de reden, nooit een stacktrace (live getest).
 - **Andere adressen:** `/health` toont welke versie draait, `/probabilities` geeft de kans per boeking.
 - **Beveiliging:** de dienst heeft geen secrets nodig, dus er staan er geen in de repo of het image. Er is ook geen login. Voor een echt hotel zou ik die toevoegen.
 
@@ -35,9 +35,9 @@ Batch betekent: alle boekingen van een nacht samen berekenen, op een vast moment
 
 **De driehoek uit les 6.** Van latency, doorvoer en kost kies je er twee. Ik kies doorvoer en kost, en geef latency op. Lokaal duurde een nacht van 358 boekingen 187 ms in één keer, tegenover 31,6 s met één aanroep per boeking (`results/software/mode.csv`). De volledige batchjob duurde 3,9 s, ver onder de 60 s uit deel 1 (`results/serving/batchjob.csv`).
 
-**Waarom dan toch een endpoint?** De opdracht vraagt een URL. Annuleert er op de beslisdag zelf nog een boeking, dan kan de revenue manager het advies er opnieuw opvragen. Alleen dan wacht er iemand, en daarvoor dient de grens van 1.000 ms uit deel 2. Batchjob en endpoint gebruiken dezelfde functie, `run_job()` in `src/predict.py`.
+**Waarom dan toch een endpoint?** De opdracht vraagt een URL. Annuleert er op de beslisdag zelf nog een boeking, dan kan de revenue manager het advies er opnieuw opvragen. In deel 2 ging ik ervan uit dat die altijd op het antwoord wacht. Dat geldt nu alleen nog bij zo'n nieuwe aanvraag, en daarvoor dient de grens van 1.000 ms. Batchjob en endpoint gebruiken dezelfde functie, `run_job()` in `src/predict.py`.
 
-**De planning.** GitHub Actions is ingesteld om het advies elke nacht te berekenen en 90 dagen te bewaren (`nightly.yml`). De eerste twee geplande runs, op 24 en 25 december, lukten, maar GitHub startte ze zeven uur te laat. Met een beslissing 30 dagen vooraf is dat geen probleem. De dataset stopt in 2017, dus de invoer is een voorbeeldbestand en het advies is telkens hetzelfde. Een echt hotel levert de boekingen van die nacht aan en bewaart de adviezen in een database.
+**De planning.** GitHub Actions is ingesteld om het advies elke nacht te berekenen en 90 dagen te bewaren (`nightly.yml`). De eerste twee geplande runs, op 24 en 25 december, lukten, maar GitHub startte ze zeven uur te laat. Met 30 dagen marge stoort dat niet. De dataset stopt in 2017, dus de invoer is een voorbeeldbestand en het advies is telkens hetzelfde. Een echt hotel levert de boekingen van die nacht aan en bewaart de adviezen in een database.
 
 ## 3. Latency en kost
 
@@ -46,9 +46,9 @@ Ik mat de p95-latency uit deel 2 opnieuw op Render, met 31 verzoeken:
 | | Mediaan | p95 |
 |---|---|---|
 | In de dienst: van boekingen tot advies k | 431 ms | **575 ms** |
-| Bij de oproeper: ook netwerk, JSON lezen en loggen | 1.094 ms | **1.282 ms** |
+| Bij de oproeper: ook netwerk, JSON en loggen | 1.094 ms | **1.282 ms** |
 
-**Haal ik de grens van 1.000 ms?** Volgens de definitie uit deel 2, van boekingen tot advies k: ja. Over het hele pad, de strengste maat in `configs/benchmark.yaml`: nee, 282 ms te traag. Die maat gold voor een machine met 1 processorkern, en de gratis machine van Render heeft er 0,1 (labo 9). In deel 2 mat ik 259 ms op 0,5 kern. Voor de batch stoort dat niet, want dan wacht niemand.
+**Haal ik de grens van 1.000 ms?** Volgens de definitie uit deel 2, van boekingen tot advies k: ja. Over het hele pad, de strengste maat in `configs/benchmark.yaml`: nee, 282 ms te traag. Die maat gold voor een machine met 1 processorkern, en de gratis machine van Render heeft er 0,1 (labo 9). In deel 2 mat ik 259 ms op 0,5 kern en besliste de grens dus niets. Op Render knelt ze wel. Voor de batch stoort dat niet, want dan wacht niemand.
 
 **Waar gaat de tijd naartoe?** Bij 16 verzoeken met 358 boekingen was de mediaan in de dienst 396 ms: 151 ms voor de controle van de invoer, 103 ms voor het voorspellen en 94 ms voor het optellen per nacht. Daarbuiten ging nog bijna 600 ms verloren. Een klein deel daarvan is het netwerk (`/health` antwoordt in 46 ms), de rest vermoedelijk het lezen van de JSON en het schrijven van 358 logregels (niet apart gemeten).
 
@@ -60,7 +60,7 @@ Ik mat de p95-latency uit deel 2 opnieuw op Render, met 31 verzoeken:
 
 De dienst draait in de cloud, bij Render in Frankfurt. Mijn eigen pc (on-premises) is niet altijd bereikbaar. Het toestel van de gebruiker (edge) past niet, want het advies heeft alle boekingen samen nodig. Ik koos een Europese regio omdat ze dicht bij de gebruiker ligt en omdat echte boekingen persoonsgegevens kunnen bevatten. In deel 1 en 2 noemde ik Hugging Face. Dat vraagt nu een betalend abonnement voor een Docker-dienst, en Render is de weg uit les 9. Verandert Render zijn voorwaarden, dan verhuis ik het Docker-image naar een ander platform.
 
-**Wat als het druk wordt?** Ik liet 1 tot 8 oproepers tegelijk hetzelfde advies vragen, telkens 16 verzoeken:
+**Wat als het druk wordt?** Ik liet 1 tot 8 oproepers tegelijk een advies vragen, telkens 16 verzoeken:
 
 | Oproepers tegelijk | Adviezen per seconde | p95 in de dienst | p95 bij de oproeper |
 |---|---|---|---|
@@ -84,14 +84,14 @@ De dienst draait in de cloud, bij Render in Frankfurt. Mijn eigen pc (on-premise
 **Drift.** Mijn detector vergelijkt zes kolommen van een verzoek met de trainingsdata, via de PSI.
 
 - *De verschuiving:* het boekingssysteem stuurt na een update de prijs per verblijf in plaats van per nacht. Dat is realistisch, en de invoercontrole laat het door.
-- *De drempel:* de gebruikelijke 0,2 werkt niet, want één gewone nacht wijkt altijd af van een heel jaar. Elke kolom krijgt daarom 1,5 keer de hoogste waarde van een gewone nacht in de validatieperiode. Voor de prijs is dat 3,26. Een strengere drempel (95e percentiel) gaf alarm op 37 van de 153 testnachten. Ik koos dus nadat ik de testnachten gezien had, en dat maakt de drempel minder zeker voor nieuwe data.
+- *De drempel:* de vuistregel uit les 10 (0,25) werkt niet, want één gewone nacht wijkt altijd af van een heel jaar. Elke kolom krijgt daarom 1,5 keer de hoogste waarde van een gewone nacht in de validatieperiode, met 0,2 als minimum. Voor de prijs is dat 3,26. Een strengere drempel (95e percentiel) gaf alarm op 37 van de 153 testnachten. Ik koos dus na het zien van de testnachten, en dat maakt de drempel minder zeker.
 - *De uitvoer:* alleen het verschoven verzoek geeft alarm. Dezelfde nacht met de juiste prijs scoort 0,60.
 
 ```
 "drift": [{"alert": "drift in adr", "value": 6.8945, "threshold": 3.2556, "requests": 1}]
 ```
 
-**Waar het logboek hoort.** Het bestand op Render verdwijnt bij elke deploy en slaapstand. Het dashboard bewaart de regels maar 7 dagen, en de afloop ken ik pas na 30. Boven 6.000 regels per minuut laat Render er ook vallen: bij de drukteproef ontbraken 7 van de 65 verzoeken. Ik zou elke voorspelling daarom in een database buiten de dienst bewaren, en later naast het echte aantal annulaties leggen.
+**Waar het logboek hoort.** Het bestand op Render verdwijnt bij elke deploy en slaapstand. Het dashboard bewaart de regels maar 7 dagen, en de afloop ken ik pas na 30. Boven 6.000 regels per minuut laat Render er ook vallen: bij de drukteproef ontbraken 7 van de 65 verzoeken. Ik zou elke voorspelling daarom in een database buiten de dienst bewaren en later naast de echte annulaties leggen.
 
 ## 6. Een rode run hield een deploy tegen
 
