@@ -1,107 +1,121 @@
-# Deel 3: deployment. Overboeken per hotel-nacht
+# Deel 3: deployment
 
-Cloud for AI, 2026-2027. Kynan Melsens. Repository: github.com/KynanM/cloud-for-ai-project.
-Publieke URL: *de Hugging Face Space, in te vullen na de eerste deploy* (`.github/workflows/deploy.yml`).
+Overboeken per hotel-nacht op basis van annulatiekansen.
 
-## 1. Toegang: hoe roept iemand dit aan
+Kynan Melsens, bachelor in de toegepaste informatica. Cloud for AI, docent Elias Cappon, academiejaar 2026-2027.
 
-Eén verzoek per adviesnacht, met alle actieve boekingen van die nacht (beide hotels):
+**Publieke URL:** <https://cloud-for-ai-project.onrender.com> (documentatie op `/docs`)\
+**Repo:** <https://github.com/KynanM/cloud-for-ai-project>
+
+Tenzij anders vermeld komen de cijfers uit twee metingen op de live dienst op 23 december 2026 (commit `a59a5d0`).
+
+## 1. Toegang
+
+De gebruiker stuurt één verzoek per nacht, met alle boekingen die 30 dagen vooraf nog actief zijn. Het antwoord geeft per hotel het verwachte aantal annulaties en het advies k, het aantal extra kamers:
 
 ```
-POST /advies   {"nacht": "2017-08-15", "as_of": "2017-07-16", "boekingen": [{...}, ...]}
-→ 200 {"advies": [{"hotel": "City Hotel", "boekingen": 62, "verwacht": 8.4, "k": 3}, ...],
-       "uitgesloten": [{"rij": 0, "reden": "non_refund"}], "latency_ms": 71, "run_id": "..."}
+POST /advice
+{"night": "2017-04-01", "as_of": "2017-03-02", "bookings": [{"hotel": "City Hotel", "lead_time": 63, ...}, ...]}
+
+200  {"advice": [{"hotel": "City Hotel", "expected": 37.134, "k": 26, ...}, ...], "latency_ms": 1141.74, ...}
 ```
 
-`GET /health` geeft het model en zijn run (`run_id`, `commit`), `GET /docs` de documentatie die
-FastAPI uit de type-annotaties maakt, `POST /kansen` de ruwe kans per boeking. Een ongeldig verzoek
-krijgt een **422** met per veld wat er mis is (Pydantic, daarna Pandera); een verzoek buiten het
-besliscontract een 422 met een reden (`as_of_niet_contract_a`, `geen_portefeuille`, ...). Boekingen
-waarop het model nooit getraind is (Non Refund, `lead_time` onder 30, `adr` ≥ 1 000) tellen niet
-mee en staan met hun reden in het antwoord. 35 foutgevallen, via de API én de opdrachtregel:
-35 van 35 juist, nooit een traceback (`results/software/error_behaviour.csv`). Geen secrets: de
-API heeft er geen nodig, het deploytoken staat alleen als GitHub-secret.
+- **Zelf proberen:** op `/docs` staat een voorbeeld klaar. Kies *POST /advice*, *Try it out* en *Execute*.
+- **Foute invoer** geeft een 422 met het veld en de reden, nooit een stacktrace. Dat testte ik op de live dienst.
+- **Andere adressen:** `/health` toont welke versie draait, `/probabilities` geeft de kans per boeking.
+- **Beveiliging:** de dienst heeft geen secrets nodig, dus er staan er geen in de repo of het image. Er is ook geen login. Voor een echt hotel zou ik die toevoegen.
 
 ## 2. Inferentiemodus: batch
 
-De invoer bestaat vooraf: de actieve boekingen van een nacht liggen 30 dagen op voorhand vast
-(les 06 p. 9). En k hangt af van alle boekingen van een nacht samen, niet van één. Gemeten met
-het eigen model op een gewone nacht (358 boekingen): **batch 187 ms**, één aanroep per boeking
-31,6 s (169× trager), en met het model geladen per verzoek 55,5 s (297×). Batch, achter een HTTP-
-endpoint: transport en inferentiemodus zijn twee aparte keuzes. Voor wie het advies elke ochtend
-klaar wil zonder een draaiende service, is er dezelfde code als batchjob (`docker compose
---profile job run --rm advies-job ...`, 3,9 s per job inclusief het starten van de container).
+Batch betekent: alle boekingen van een nacht samen berekenen, op een vast moment, vóór iemand het advies nodig heeft. Dat past hier:
+
+- **De input bestaat vooraf.** Dat is de vraag uit les 6. De boekingen staan al in het hotelsysteem.
+- **Niemand hoeft te wachten.** De beslissing valt 30 dagen vooraf. Eén berekening per nacht volstaat, zoals in deel 1.
+- **k hangt af van alle boekingen samen**, niet van één boeking.
+
+**De driehoek uit les 6.** Van latency, doorvoer en kost kies je er twee. Ik kies doorvoer en kost, en geef latency op. Lokaal duurde een nacht van 358 boekingen 187 ms in één keer, tegenover 31,6 s met één aanroep per boeking (`results/software/mode.csv`). De volledige batchjob duurde 3,9 s, ver onder de 60 s uit deel 1 (`results/serving/batchjob.csv`).
+
+**Waarom dan toch een endpoint?** De opdracht vraagt een URL. Annuleert er op de beslisdag zelf nog een boeking, dan kan de revenue manager het advies er opnieuw opvragen. Alleen dan wacht er iemand, en daarvoor dient de grens van 1.000 ms uit deel 2. Batchjob en endpoint gebruiken dezelfde functie, `run_job()` in `src/predict.py`.
+
+**De planning.** GitHub Actions is ingesteld om het advies elke nacht te berekenen en 90 dagen te bewaren (`nightly.yml`). De eerste twee geplande runs, op 24 en 25 december, lukten, maar GitHub startte ze zeven uur te laat. Met een beslissing 30 dagen vooraf is dat geen probleem. De dataset stopt in 2017, dus de invoer is een voorbeeldbestand en het advies is telkens hetzelfde. Een echt hotel levert de boekingen van die nacht aan en bewaart de adviezen in een database.
 
 ## 3. Latency en kost
 
-**De softwaremetriek** is vervangen. In deel 1 stond "klaar binnen 60 seconden": nooit gemeten,
-zonder percentiel, zonder infrastructuur, en altijd gehaald. Nu, vastgelegd vóór de eerste meting
-(`configs/benchmark.yaml`): **p95-latency van `POST /advies` over het hele pad, normale
-portefeuille, op 1 vCPU en 1 GiB: ≤ 1 000 ms**. Daarnaast koude start ≤ 60 s, geheugen ≤ 1 GiB,
-0 % 5xx. Gemeten in de container (200 verzoeken): **p95 183 ms**, p50 70 ms, koude start 3,6 s,
-piekgeheugen 152 MB. Alle grenzen gehaald.
+Ik mat de p95-latency uit deel 2 opnieuw op Render, met 31 verzoeken:
 
-**Waar de tijd naartoe gaat** (les 06 p. 13): op een gewone nacht is voorspellen maar 23 % van
-de kern; de rest is validatie (schema, scope), optellen en het advies controleren. HTTP en JSON
-voegen ~18 ms toe. Een vers proces kost 2,8 s, bijna alles opstarten: daarom houdt de service het
-model geladen. Pas bij 100 000 boekingen wordt het model de grootste post (76 %, 1,4 s).
+| | Mediaan | p95 |
+|---|---|---|
+| In de dienst: van boekingen tot advies k | 431 ms | **575 ms** |
+| Bij de oproeper: ook netwerk, JSON lezen en loggen | 1.094 ms | **1.282 ms** |
 
-**De grens beslist mee** (les 06 p. 23): boosting is 7 ms trager dan logreg, voor 25 % minder fout
-en 150 € meer per volle nacht: "1 %" dat het waard is. Op een complexiteitsladder van negen modellen
-haalt zelfs het zwaarste de grens (138 ms); niet de software, maar de ML-metriek en het risico
-begrenzen de complexiteit. Twee optimalisaties zijn gemeten en overgenomen (één keer voorspellen:
-−26 %; één nacht optellen zonder uitrollen: −52 % geheugen); compilatie, quantization en een GPU
-zijn met een meting afgewezen (`docs/optimalisaties.md`).
+**Haal ik de grens van 1.000 ms?** Volgens de definitie uit deel 2, van boekingen tot advies k: ja. Over het hele pad, de strengste maat in `configs/benchmark.yaml`: nee, 282 ms te traag. Die maat gold voor een machine met 1 processorkern, en de gratis machine van Render heeft er 0,1 (labo 9). In deel 2 mat ik 259 ms op 0,5 kern. Voor de batch stoort dat niet, want dan wacht niemand.
 
-**Kost** (`docs/costs.md`): 0,07 CPU-seconden per advies. Lokaal 0,04 € per maand, bijna alles
-stilstand. **Bij 100 keer meer verkeer** (100 verzoeken per dag) verandert er niets wezenlijks:
-op Cloud Run 0,006 € per maand, binnen de gratis tier 0 €; de Hugging Face Space is gratis. De
-echte kost zit in mensen: beheer en hertraining.
+**Waar gaat de tijd naartoe?** Bij 16 verzoeken met 358 boekingen was de mediaan in de dienst 396 ms: 151 ms voor de controle van de invoer, 103 ms voor het voorspellen en 94 ms voor het optellen per nacht. Daarbuiten ging nog bijna 600 ms verloren. Een klein deel daarvan is het netwerk (`/health` antwoordt in 46 ms), de rest vermoedelijk het lezen van de JSON en het schrijven van 358 logregels (niet apart gemeten).
+
+**De koude start.** Na 15 minuten zonder verkeer slaapt de dienst. Het eerste verzoek daarna wacht tot hij wakker is: 32 seconden in mijn test op 26 december, en hoogstens 70 seconden op 23 december.
+
+**Honderd keer meer verkeer** is 100 verzoeken per dag in plaats van één. Dat is minder dan twee minuten rekenwerk. Render geeft 750 gratis uren per maand, en een maand telt er hoogstens 744. Met één gratis dienst blijft de kost dus 0 euro. Zonder slaapstand kost de kleinste machine 7 dollar per maand (render.com/pricing, 23-12-2026).
 
 ## 4. Locatie en schaling
 
-Ontwikkelen, meten en monitoren gebeurt lokaal (on-premises: vaste capaciteit, wat de metingen
-nodig hebben); de publieke URL op een Hugging Face Space met hetzelfde image
-(`docs/adr/0001-waar-het-draait.md`). Het image is multi-stage en draait niet als root: 670 MB
-tegenover 2 776 MB in één stage. **Kleinste infrastructuur** die de grens haalt: 0,5 vCPU en 512 MB
-(p95 259 ms, 100 000 boekingen zonder geheugentekort), zo ingesteld in `compose.yaml`.
+De dienst draait in de cloud, bij Render in Frankfurt. Mijn eigen pc (on-premises) is niet altijd bereikbaar. Het toestel van de gebruiker (edge) past niet, want het advies heeft alle boekingen samen nodig. Ik koos een Europese regio omdat ze dicht bij de gebruiker ligt en omdat echte boekingen persoonsgegevens kunnen bevatten. In deel 1 en 2 noemde ik Hugging Face. Dat vraagt nu een betalend abonnement voor een Docker-dienst, en Render is de weg uit les 9. Verandert Render zijn voorwaarden, dan verhuis ik het Docker-image naar een ander platform.
 
-**Als het druk wordt** (`results/serving/load.csv`): één container van 0,5 vCPU houdt
-2 verzoeken per seconde binnen de grens; bij 4 per seconde groeit de wachtrij (p95 6,8 s), bij 8
-lopen verzoeken in time-out (55 %). **Wat eerst breekt is de latency, daarna de foutrate; het
-geheugen nooit.** Horizontaal schalen (les 06 p. 19) met `--scale api=4` achter nginx houdt 8 per
-seconde binnen de grens. Vandaag is het één verzoek per dag: het breekpunt ligt meer dan honderd-
-duizend keer hoger.
+**Wat als het druk wordt?** Ik liet 1 tot 8 oproepers tegelijk hetzelfde advies vragen, telkens 16 verzoeken:
 
-## 5. Wat ik monitor
+| Oproepers tegelijk | Adviezen per seconde | p95 in de dienst | p95 bij de oproeper |
+|---|---|---|---|
+| 1 | 1,01 | 552 ms | 1.137 ms |
+| 2 | 0,89 | 973 ms | 2.502 ms |
+| 4 | 0,81 | 2.374 ms | 5.782 ms |
+| 8 | 0,77 | 4.629 ms | 12.969 ms |
 
-| Wat | Hoe | Drift zichtbaar als |
-|---|---|---|
-| service | één JSON-logregel per verzoek: latency, status, uitgesloten per reden | p95 boven 1 000 ms, 5xx, geen verzoek in 24 uur |
-| invoer | PSI per kolom tegen de training; drempel per kolom geijkt op normale nachten van de validatie | `adr` in dollar of per verblijf (PSI 5,2 tegen drempel 3,3), een verdwenen segment, > 5 % onbekende agents |
-| model en beleid | na de nacht: te veel kamers per hotel per vier weken, MAE | boven de risicogrens van 20 % |
+**De latency breekt eerst.** Alle 64 verzoeken kregen een antwoord, maar de dienst haalt nooit meer dan ongeveer één advies per seconde. De processor is de flessenhals. De oplossing is meer machines naast elkaar: lokaal hield één container 2 verzoeken per seconde binnen de grens, en twee containers 8 (`results/serving/load.csv`). Gratis laat Render maar één machine toe.
 
-Gebouwd en getoond, niet alleen gepland: op de testperiode, nacht per nacht nagespeeld via de API,
-had het risico-alarm voor City **eind juni** afgegaan (57 % te veel in juni-juli). De vaste
-driftdrempel van 0,2 bleek onbruikbaar (een gewone nacht zit al op 0,59 voor `adr`); de geijkte
-drempel gaf op 153 testnachten geen enkel vals alarm en ving een bewust ingevoerde eenheidsfout
-elke keer. Een model wordt alleen gepubliceerd als het alle poorten haalt, ook het risico **per
-hotel** en de latencygrens; MLflow houdt elke versie bij, terugdraaien is de alias verzetten.
+**Een zwak punt.** Op 23 december werd de dienst een keer niet wakker uit de slaapstand, en opnieuw deployen loste het op. De oorzaak ken ik niet. Daarna werd hij telkens vanzelf wakker, ook op 26 december. In echt gebruik neem ik een machine zonder slaapstand.
 
-**Eerlijke grenzen.** Over vier kwartalen is boosting niet aantoonbaar beter dan logistische
-regressie; het risico per hotel gaat in sommige seizoenen over 20 %, ook met een zekerheid per
-hotel. En de meerwaarde in euro's bestaat alleen voor nachten die op het beslismoment vol zijn.
-Daarom blijft het advies in shadow mode tot een hotel die gegevens aanlevert
-(`docs/shadow_protocol.md`).
+## 5. Monitoring
 
-## AI-appendix
+**Dienst.** Elke voorspelling is één logregel met de invoer, de kans, de latency en de modelversie. Het logboek van de meting telt **10.718 voorspellingen** in 31 verzoeken, zonder fouten. De mediaan van de latency is 431 ms, en de traagste 5 % duurt langer dan 575 ms.
 
-**Gebruikt:** Claude (Anthropic), als codeerassistent in de repository, en een onderzoeksassistent
-voor de gap-analyse. **Waarvoor:** de gap-analyse omzetten in een actieplan; code voor de
-benchmarks, de API, de poorten, de experimenten en de monitoring; tekstvoorstellen voor de
-documentatie. **Gecontroleerd:** elke beslisregel is vastgelegd en gecommit vóór de meting (de
-git-historiek toont de volgorde); ruim 270 tests, waaronder een test die nagaat dat de kerncijfers in de
-tekst op de juiste plek staan en uit het juiste bestand komen; een verse omgeving uit de lockfile
-geeft byte-identieke resultaten. Waar de AI een fout maakte, is die gevonden door een test of een
-meting: de dubbele inference, een onmogelijke datum die een traceback gaf, een driftdrempel die
-elke dag alarm sloeg. Ik kan elke regel uitleggen.
+**Model.** De voorspelde kans op annulatie heeft mediaan 0,10, en 90 % ligt tussen 0,02 en 0,27. Het advies k heeft mediaan 11 kamers, en 90 % ligt tussen 5 en 23.
+
+**Wat ik pas later weet.** De MAE per hotel-nacht en de euro per volgeboekte nacht vragen het echte aantal annulaties. Dat ken ik pas op de nacht zelf, **30 dagen na het advies**.
+
+**Drift.** Mijn detector vergelijkt zes kolommen van een verzoek met de trainingsdata, via de PSI.
+
+- *De verschuiving:* het boekingssysteem stuurt na een update de prijs per verblijf in plaats van per nacht. Dat is realistisch, en de invoercontrole laat het door.
+- *De drempel:* de gebruikelijke 0,2 werkt niet, want één gewone nacht wijkt altijd af van een heel jaar. Elke kolom krijgt daarom 1,5 keer de hoogste waarde van een gewone nacht in de validatieperiode. Voor de prijs is dat 3,26. Een strengere drempel (95e percentiel) gaf alarm op 37 van de 153 testnachten. Ik koos dus nadat ik de testnachten gezien had, en dat maakt de drempel minder zeker voor nieuwe data.
+- *De uitvoer:* alleen het verschoven verzoek geeft alarm. Dezelfde nacht met de juiste prijs scoort 0,60.
+
+```
+"drift": [{"alert": "drift in adr", "value": 6.8945, "threshold": 3.2556, "requests": 1}]
+```
+
+**Waar het logboek hoort.** Het bestand op Render verdwijnt bij elke deploy en slaapstand. Het dashboard bewaart de regels maar 7 dagen, en de afloop ken ik pas na 30. Boven 6.000 regels per minuut laat Render er ook vallen: bij de drukteproef ontbraken 7 van de 65 verzoeken. Ik zou elke voorspelling daarom in een database buiten de dienst bewaren, en later naast het echte aantal annulaties leggen.
+
+## 6. Een rode run hield een deploy tegen
+
+Ik haalde bewust de regel weg die een lege lijst weigert (pull request 19). De dienst gaf dan een 500 in plaats van een 422, en op `main` faalden de tests en de controle van het image. Render deployde die commit (`bb2a1ef`) niet.
+
+![Figuur 1. De rode run op main: de jobs test en image faalden.](rode-run-main.png)
+
+![Figuur 2. Render na de rode run: commit a59a5d0 is nog live.](render-vorige-commit.png)
+
+## Bijlage: gebruik van AI
+
+**Welke tool.** Claude van Anthropic, via Claude Code, met toegang tot mijn repo, mijn Render-dashboard en mijn computer.
+
+**Waarvoor**
+
+- Code: het loggen van elke voorspelling, het monitoringrapport, de Dockerfile, de workflow en de tests.
+- Uitvoeren: de dienst instellen op Render en de twee metingen draaien.
+- Tekst: de documentatie in de repo en een eerste versie van dit rapport.
+
+**Wat ik zelf besliste.** Alle beslissingen nam ik zelf. AI was mijn hulpmiddel: ze stelde plannen op, en ik besliste of we een plan uitvoerden en hoe we het aanpakten. Ik gebruikte AI om efficiënt goede code te schrijven, niet om zomaar iets te laten genereren.
+
+**Hoe ik controleerde.** Ik bekeek wat de AI gemaakt had en wat er gemerged werd. Ik ging ook na of ze het plan volledig had uitgevoerd, met bewijs erbij. Een voorbeeld: de AI stelde voor om de inferentiemodus online te noemen. Ik legde dat naast les 6 en de feedback van de docent op deel 1, en koos voor batch.
+
+**Wat er misging**
+
+- De eerste deploy mislukte op mijn eigen latencygrens: 2.675 ms in de build. De build gebruikte meer rekendraden dan de dienst zelf. Nu gebruiken beide er één.
+- Na het vertalen van de code naar het Engels stonden er in de documentatie nog commando's die niet meer werkten.
