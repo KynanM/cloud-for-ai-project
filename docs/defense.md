@@ -335,9 +335,10 @@ On this night 24 of those bookings really cancelled, so k = 26 was two rooms too
   the latency, distribution of the predictions, and drift.
 - **Why from the log:** it shows what really happened on Render, not what a separate test measured.
   The latency is that of the API itself; `benchmarks/live.py` also shows what the caller sees.
-- **Drift:** PSI per column against the training data. The usual limit of 0.2 does not work here: the
-  bookings of one normal night already score 0.59 on price. So each column has its own threshold,
-  1.5 times the highest value of a normal night in the validation period.
+- **Drift:** PSI per column against the training data. Lesson 10 calls a PSI above 0.25 drift. That
+  limit does not work here: the bookings of one normal night already score 0.59 on price. So each
+  column has its own threshold: 1.5 times the highest value of a normal night in the validation
+  period, and never below 0.2.
 - **Proof that it works:** `benchmarks/live.py` sends one request with the price per stay instead of
   per night. The schema accepts it, the drift check must flag it.
 - **What can only be measured later:** the MAE per hotel-night. The advice is given 30 days before
